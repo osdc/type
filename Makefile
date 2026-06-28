@@ -1,0 +1,46 @@
+.DEFAULT_GOAL := help
+SHELL := /bin/bash
+
+DATABASE_URL ?= postgres://type:type@localhost:5432/type?sslmode=disable
+MIGRATIONS_DIR := backend/migrations
+
+.PHONY: help up down logs migrate migrate-down migrate-create sqlc run test seed tidy fe-install fe-dev
+
+help: ## Show this help
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+up: ## Start Postgres + Redis (+ adminer)
+	docker compose up -d
+
+down: ## Stop containers
+	docker compose down
+
+logs: ## Tail container logs
+	docker compose logs -f
+
+migrate: ## Apply all up migrations
+	cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate up
+
+migrate-down: ## Roll back one migration
+	cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate down 1
+
+migrate-version: ## Print current migration version
+	cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate version
+
+sqlc: ## Generate type-safe DB code from SQL
+	cd backend && go tool sqlc generate
+
+run: ## Run the API/WS server
+	cd backend && go run ./cmd/server
+
+test: ## Run Go tests
+	cd backend && go test ./...
+
+tidy: ## go mod tidy
+	cd backend && go mod tidy
+
+fe-install: ## Install frontend deps
+	cd frontend && pnpm install
+
+fe-dev: ## Run SvelteKit dev server
+	cd frontend && pnpm dev

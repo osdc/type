@@ -1,0 +1,315 @@
+package run
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+
+	"github.com/codelif/type/internal/anticheat"
+	"github.com/codelif/type/internal/audit"
+	"github.com/codelif/type/internal/competition"
+	"github.com/codelif/type/internal/db/sqlc"
+	"github.com/codelif/type/internal/enrollment"
+	"github.com/codelif/type/internal/prompt"
+)
+
+// Aggregator recomputes a player's leaderboard standing after a commit. Wired in
+// Phase 8; nil is tolerated (no leaderboard update).
+type Aggregator interface {
+	Recompute(ctx context.Context, comp sqlc.Competition, enrollmentID, playerID, playerName string) error
+}
+
+// Engine drives per-run WebSocket sessions. It is mode-agnostic at the grading
+// core; the individual (solo, async) flow lives here and the heat flow in the
+// HeatManager, both sharing GradeRun.
+type Engine struct {
+	comps          *competition.Service
+	enroll         *enrollment.Service
+	prompts        *prompt.Service
+	audit          *audit.Service
+	aggregator     Aggregator
+	heats          *HeatManager
+	allowedOrigins []string
+}
+
+// NewEngine constructs the run engine.
+func NewEngine(comps *competition.Service, enroll *enrollment.Service, prompts *prompt.Service, aud *audit.Service, q *sqlc.Queries, agg Aggregator, allowedOrigins []string) *Engine {
+	return &Engine{
+		comps: comps, enroll: enroll, prompts: prompts, audit: aud,
+		aggregator: agg, allowedOrigins: allowedOrigins,
+		heats: NewHeatManager(comps, enroll, prompts, aud, q, agg),
+	}
+}
+
+// session is the in-flight run state for one connection (single-threaded by the
+// read loop).
+type session struct {
+	raceID     string // == attempt id
+	comp       sqlc.Competition
+	promptID   string
+	promptText string
+	startMs    int64
+	ks         []anticheat.Keystroke
+	arrivals   []audit.Arrival
+	envelopeOK bool
+}
+
+// Player is the minimal identity the engine needs.
+type Player struct {
+	ID   string
+	Name string
+}
+
+// ServeWS upgrades the connection, starts its writer, and runs the read loop.
+// A connection holds at most one active run at a time, in either mode.
+func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) {
+	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		OriginPatterns: e.allowedOrigins,
+	})
+	if err != nil {
+		return
+	}
+	defer ws.Close(websocket.StatusInternalError, "closing")
+
+	ctx := r.Context()
+	c := newConn(ws)
+	go c.writeLoop(ctx)
+
+	var sess *session    // individual run
+	var hmem *heatMember // heat membership
+	var hheat *heat
+
+	cleanup := func() {
+		if sess != nil {
+			e.abandon(context.Background(), sess)
+		}
+		if hmem != nil {
+			e.heats.leave(context.Background(), hmem, hheat)
+		}
+		c.close()
+	}
+
+	for {
+		var msg ClientMessage
+		if err := wsjson.Read(ctx, ws, &msg); err != nil {
+			cleanup()
+			return
+		}
+
+		switch msg.Type {
+		case MsgJoin:
+			if sess != nil || hmem != nil {
+				c.send(ErrMessage{Type: MsgErr, Code: "ALREADY_IN_RUN"}, true)
+				continue
+			}
+			comp, err := e.resolveComp(ctx, msg)
+			if err != nil {
+				c.send(ErrMessage{Type: MsgErr, Code: errCode(err), Message: err.Error()}, true)
+				continue
+			}
+			if comp.Mode == competition.ModeHeat {
+				mem, err := e.heats.Join(ctx, c, player, comp, msg.IdempotencyKey)
+				if err != nil {
+					c.send(ErrMessage{Type: MsgErr, Code: errCode(err), Message: err.Error()}, true)
+					continue
+				}
+				hmem = mem
+				hheat = mem.heat
+				continue
+			}
+			s, err := e.startIndividualResolved(ctx, player, comp, msg)
+			if err != nil {
+				c.send(ErrMessage{Type: MsgErr, Code: errCode(err), Message: err.Error()}, true)
+				continue
+			}
+			sess = s
+			c.send(RaceMessage{
+				Type: MsgRace, RaceID: s.raceID, Prompt: s.promptText,
+				StartsAt: s.startMs, Mode: s.comp.Mode,
+			}, true)
+
+		case MsgKeys:
+			if sess != nil && msg.RaceID == sess.raceID {
+				e.ingest(sess, msg)
+			} else if hmem != nil {
+				e.heats.ingest(hmem, hheat, msg)
+			}
+
+		case MsgDone:
+			if sess != nil && msg.RaceID == sess.raceID {
+				c.send(e.finish(ctx, player, sess), true)
+				sess = nil
+			} else if hmem != nil {
+				e.heats.finish(ctx, hmem, hheat)
+				hmem, hheat = nil, nil
+			}
+
+		case MsgAbandon:
+			if sess != nil && msg.RaceID == sess.raceID {
+				refunded := e.abandon(ctx, sess)
+				c.send(ResultMessage{Type: MsgResult, RaceID: sess.raceID, Verdict: "abandoned", Refunded: &refunded}, true)
+				sess = nil
+			} else if hmem != nil {
+				e.heats.leave(ctx, hmem, hheat)
+				hmem, hheat = nil, nil
+			}
+
+		default:
+			c.send(ErrMessage{Type: MsgErr, Code: "BAD_MESSAGE"}, true)
+		}
+	}
+}
+
+// startIndividualResolved reserves a credit, generates a fresh prompt, and starts
+// a solo run for an already-resolved individual competition.
+func (e *Engine) startIndividualResolved(ctx context.Context, player Player, comp sqlc.Competition, msg ClientMessage) (*session, error) {
+	if comp.Mode != competition.ModeIndividual {
+		return nil, errWrongMode
+	}
+
+	key := msg.IdempotencyKey
+	if key == "" {
+		return nil, errNoIdempotencyKey
+	}
+
+	res, err := e.enroll.Reserve(ctx, comp, player.ID, key)
+	if err != nil {
+		return nil, err
+	}
+
+	p, err := e.prompts.Generate(ctx, comp.PromptLanguage, comp.PromptLengthType, int(comp.PromptLengthValue))
+	if err != nil {
+		return nil, err
+	}
+
+	return &session{
+		raceID:     res.Attempt.ID,
+		comp:       comp,
+		promptID:   p.ID,
+		promptText: p.Text,
+		startMs:    nowMs(),
+		envelopeOK: true,
+	}, nil
+}
+
+// ingest appends a keystroke batch and records the arrival envelope.
+func (e *Engine) ingest(s *session, msg ClientMessage) {
+	var clientMaxT int64
+	for _, k := range msg.Keys {
+		if k.T > clientMaxT {
+			clientMaxT = k.T
+		}
+	}
+	serverElapsed := nowMs() - s.startMs
+	ok := anticheat.EnvelopeOK(anticheat.Batch{ClientMaxT: clientMaxT, ServerElapsedMs: serverElapsed})
+	if !ok {
+		s.envelopeOK = false
+	}
+	s.arrivals = append(s.arrivals, audit.Arrival{
+		Seq: msg.Seq, ClientMaxT: clientMaxT, ServerElapsedMs: serverElapsed, OK: ok,
+	})
+	s.ks = append(s.ks, msg.Keys...)
+}
+
+// finish grades, commits, stores the audit stream, and returns the result.
+func (e *Engine) finish(ctx context.Context, player Player, s *session) ResultMessage {
+	g := GradeRun(s.promptText, s.ks, s.envelopeOK, s.comp.AccuracyFloor)
+
+	promptID := s.promptID
+	verdict := g.Verdict
+	attempt, err := e.enroll.Commit(ctx, s.raceID, enrollment.CommitData{
+		PromptID:       &promptID,
+		WPM:            &g.WPM,
+		Accuracy:       &g.Accuracy,
+		Score:          &g.Score,
+		Verdict:        &verdict,
+		AnticheatScore: &g.AnticheatScore,
+	})
+	if err != nil {
+		log.Printf("run: commit %s: %v", s.raceID, err)
+		return ErrResult(s.raceID, "COMMIT_FAILED")
+	}
+
+	if err := e.audit.Store(ctx, s.raceID, s.ks, s.arrivals); err != nil {
+		log.Printf("run: audit store %s: %v", s.raceID, err)
+	}
+
+	// Update the leaderboard standing (best-effort).
+	if e.aggregator != nil {
+		if err := e.aggregator.Recompute(ctx, s.comp, attempt.EnrollmentID, player.ID, player.Name); err != nil {
+			log.Printf("run: aggregate %s: %v", s.raceID, err)
+		}
+	}
+
+	creditsLeft := 0
+	if en, err := e.enroll.Enroll(ctx, s.comp, player.ID); err == nil {
+		creditsLeft = int(en.CreditsTotal - en.CreditsUsed - en.CreditsReserved)
+	}
+
+	return ResultMessage{
+		Type: MsgResult, RaceID: s.raceID,
+		WPM: g.WPM, Accuracy: g.Accuracy, Score: g.Score,
+		Verdict: g.Verdict, Reasons: g.Reasons, CreditsLeft: creditsLeft,
+	}
+}
+
+// abandon releases a reserved run on disconnect or explicit abandon.
+func (e *Engine) abandon(ctx context.Context, s *session) bool {
+	refunded, err := e.enroll.Release(ctx, s.raceID, int(s.comp.AbandonRefundCap))
+	if err != nil {
+		log.Printf("run: release %s: %v", s.raceID, err)
+	}
+	return refunded
+}
+
+// resolveComp loads the competition by id or join code.
+func (e *Engine) resolveComp(ctx context.Context, msg ClientMessage) (sqlc.Competition, error) {
+	switch {
+	case msg.CompetitionID != "":
+		return e.comps.Get(ctx, msg.CompetitionID)
+	case msg.JoinCode != "":
+		return e.comps.GetByJoinCode(ctx, msg.JoinCode)
+	default:
+		return sqlc.Competition{}, errNoComp
+	}
+}
+
+// --- helpers & errors ---
+
+var (
+	errNoComp           = errors.New("competition id or join code required")
+	errWrongMode        = errors.New("competition is not individual mode")
+	errNoIdempotencyKey = errors.New("idempotencyKey required")
+)
+
+func nowMs() int64 { return time.Now().UnixMilli() }
+
+// ErrResult builds a result message representing a server-side failure.
+func ErrResult(raceID, code string) ResultMessage {
+	return ResultMessage{Type: MsgResult, RaceID: raceID, Verdict: "error", Reasons: []string{code}}
+}
+
+// errCode maps domain errors to wire codes.
+func errCode(err error) string {
+	switch {
+	case errors.Is(err, enrollment.ErrNoCredits):
+		return "NO_CREDITS"
+	case errors.Is(err, enrollment.ErrCompetitionClosed):
+		return "COMPETITION_CLOSED"
+	case errors.Is(err, competition.ErrNotFound):
+		return "NOT_FOUND"
+	case errors.Is(err, errWrongMode):
+		return "WRONG_MODE"
+	case errors.Is(err, errNoIdempotencyKey):
+		return "NO_IDEMPOTENCY_KEY"
+	case errors.Is(err, errNoComp):
+		return "NO_COMPETITION"
+	default:
+		return "INTERNAL"
+	}
+}

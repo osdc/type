@@ -1,0 +1,23 @@
+# Env
+.env
+*.local
+
+# Go
+/backend/bin/
+/backend/server
+*.test
+*.out
+
+# Node / SvelteKit
+node_modules/
+/frontend/.svelte-kit/
+/frontend/build/
+/frontend/.env
+/frontend/.env.*
+!/frontend/.env.example
+
+# Editors
+.idea/
+.vscode/
+*.swp
+.DS_Store

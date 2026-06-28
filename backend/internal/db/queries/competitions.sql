@@ -1,0 +1,49 @@
+-- name: CreateCompetition :one
+INSERT INTO competitions (
+    id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify,
+    prompt_language, prompt_length_type, prompt_length_value, accuracy_floor,
+    abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at,
+    join_code, status
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+)
+RETURNING *;
+
+-- name: GetCompetition :one
+SELECT * FROM competitions WHERE id = $1;
+
+-- name: GetCompetitionByJoinCode :one
+SELECT * FROM competitions WHERE join_code = $1;
+
+-- name: ListCompetitionsByOrganizer :many
+SELECT * FROM competitions WHERE organizer_id = $1 ORDER BY created_at DESC;
+
+-- name: UpdateCompetitionConfig :one
+-- Only allowed while in draft (enforced in the service layer and the WHERE clause).
+UPDATE competitions SET
+    name = $2, mode = $3, attempts_n = $4, scoring = $5, min_attempts_to_qualify = $6,
+    prompt_language = $7, prompt_length_type = $8, prompt_length_value = $9,
+    accuracy_floor = $10, abandon_refund_cap = $11, timing_type = $12,
+    starts_at = $13, duration_ms = $14, opens_at = $15, closes_at = $16
+WHERE id = $1 AND status = 'draft'
+RETURNING *;
+
+-- name: UpdateCompetitionStatus :one
+UPDATE competitions SET status = $2 WHERE id = $1 RETURNING *;
+
+-- name: DeleteCompetition :exec
+DELETE FROM competitions WHERE id = $1 AND status = 'draft';
+
+-- name: ListScheduledToOpen :many
+-- Draft/scheduled competitions whose start time has arrived.
+SELECT * FROM competitions
+WHERE status = 'draft'
+  AND ((timing_type = 'scheduled' AND starts_at <= now())
+       OR (timing_type = 'window' AND opens_at <= now()));
+
+-- name: ListOpenToClose :many
+-- Open competitions whose window has elapsed.
+SELECT * FROM competitions
+WHERE status = 'open'
+  AND ((timing_type = 'scheduled' AND starts_at + (duration_ms || ' milliseconds')::interval <= now())
+       OR (timing_type = 'window' AND closes_at <= now()));
