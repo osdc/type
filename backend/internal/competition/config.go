@@ -29,6 +29,9 @@ const (
 	StatusOpen      = "open"
 	StatusClosed    = "closed"
 	StatusFinalized = "finalized"
+
+	VisibilityPublic   = "public"
+	VisibilityUnlisted = "unlisted"
 )
 
 // Bounds applied during validation.
@@ -81,6 +84,7 @@ type Input struct {
 	AccuracyFloor        *float64     `json:"accuracyFloor,omitempty"`
 	AbandonRefundCap     *int         `json:"abandonRefundCap,omitempty"`
 	Timing               Timing       `json:"timing"`
+	Visibility           string       `json:"visibility,omitempty"`
 }
 
 // Normalized is a validated configuration with all defaults applied, mapping
@@ -101,6 +105,7 @@ type Normalized struct {
 	DurationMs           *int64
 	OpensAt              *time.Time
 	ClosesAt             *time.Time
+	Visibility           string
 }
 
 // ValidationError aggregates field-level problems.
@@ -246,6 +251,16 @@ func Validate(in Input) (Normalized, error) {
 		}
 	default:
 		errs["timing.type"] = "must be 'scheduled' or 'window'"
+	}
+
+	// Visibility defaults to unlisted (join-code only).
+	switch in.Visibility {
+	case "":
+		n.Visibility = VisibilityUnlisted
+	case VisibilityPublic, VisibilityUnlisted:
+		n.Visibility = in.Visibility
+	default:
+		errs["visibility"] = "must be 'public' or 'unlisted'"
 	}
 
 	if len(errs) > 0 {

@@ -28,6 +28,7 @@ import (
 	"github.com/codelif/type/internal/redisclient"
 	"github.com/codelif/type/internal/review"
 	"github.com/codelif/type/internal/run"
+	"github.com/codelif/type/internal/settings"
 )
 
 func main() {
@@ -71,6 +72,11 @@ func main() {
 		authSvc, sessions,
 	)
 
+	settingsSvc := settings.NewService(queries)
+
+	// New logins are gated by the admin maintenance toggle.
+	githubAuth.SetLoginGate(settingsSvc.LoginEnabled)
+
 	compSvc := competition.NewService(queries)
 	promptSvc := prompt.NewService(queries)
 	enrollSvc := enrollment.NewService(pool, queries, rdb)
@@ -88,15 +94,23 @@ func main() {
 
 	reviewSvc := review.NewService(queries, auditSvc, leaderboardSvc)
 
+	if cfg.AdminConfigured() {
+		log.Printf("super-admin panel enabled (user %q)", cfg.AdminUser)
+	} else {
+		log.Print("super-admin panel disabled (set ADMIN_PASSWORD to enable)")
+	}
+
 	handler := api.NewRouter(api.Deps{
 		Cfg:          cfg,
 		Auth:         authSvc,
+		Sessions:     sessions,
 		GitHub:       githubAuth,
 		Competitions: compSvc,
 		Enroll:       enrollSvc,
 		Run:          runEngine,
 		Leaderboard:  leaderboardSvc,
 		Review:       reviewSvc,
+		Settings:     settingsSvc,
 		Queries:      queries,
 	})
 

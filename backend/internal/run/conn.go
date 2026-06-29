@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"sync"
 	"time"
 
@@ -52,6 +53,7 @@ func (c *conn) writeLoop(ctx context.Context) {
 func (c *conn) send(v any, reliable bool) {
 	b, err := json.Marshal(v)
 	if err != nil {
+		log.Printf("run: marshal outbound message %T: %v", v, err)
 		return
 	}
 	if reliable {
@@ -59,6 +61,7 @@ func (c *conn) send(v any, reliable bool) {
 		case c.out <- b:
 		case <-c.done:
 		case <-time.After(5 * time.Second):
+			log.Printf("run: dropped reliable message %T (writer backpressure/closed)", v)
 		}
 		return
 	}

@@ -109,3 +109,66 @@ main {
 .muted {
 	color: var(--muted);
 }
+
+/* Status badge — shared across player and organizer apps. */
+.badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.15rem 0.55rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	font-size: 0.8rem;
+	text-transform: capitalize;
+	color: var(--muted);
+	background: var(--surface-2);
+}
+.badge::before {
+	content: '';
+	width: 0.5rem;
+	height: 0.5rem;
+	border-radius: 50%;
+	background: currentColor;
+}
+.badge.draft {
+	color: var(--muted);
+}
+.badge.open {
+	color: var(--correct);
+}
+.badge.closed {
+	color: var(--error);
+}
+.badge.finalized {
+	color: var(--accent);
+}
+.badge.public {
+	color: var(--correct);
+}
+.badge.unlisted {
+	color: var(--muted);
+}
+
+/* Form field pattern — one consistent label/control/error stack. */
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	margin-bottom: 1rem;
+}
+.field > .label {
+	font-size: 0.85rem;
+	color: var(--muted);
+}
+.field input,
+.field select {
+	width: 100%;
+}
+.field .hint {
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+.field .field-error {
+	font-size: 0.8rem;
+	color: var(--error);
+}

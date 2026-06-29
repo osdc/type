@@ -8,6 +8,8 @@ package enrollment
 import (
 	"context"
 	"errors"
+	"log"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -239,16 +241,24 @@ func (s *Service) Release(ctx context.Context, attemptID string, refundCap int) 
 	return refunded, nil
 }
 
-// mirror writes the live credit ledger to Redis for fast reads. Best-effort:
-// Postgres remains authoritative, so mirror failures are non-fatal.
-func (s *Service) mirror(ctx context.Context, e sqlc.Enrollment) {
+// mirror writes the live credit ledger to Redis for fast reads. Best-effort and
+// fire-and-forget: Postgres remains authoritative, so mirror must never block or fail
+// the caller's critical path (e.g. delivering a run result). The incoming ctx is not
+// used because it may be cancelled the instant the caller returns.
+func (s *Service) mirror(_ context.Context, e sqlc.Enrollment) {
 	if s.rdb == nil {
 		return
 	}
-	_ = s.rdb.HSet(ctx, redisclient.EnrollKey(e.CompetitionID, e.PlayerID), map[string]any{
-		"total":    e.CreditsTotal,
-		"used":     e.CreditsUsed,
-		"reserved": e.CreditsReserved,
-		"abandons": e.Abandons,
-	}).Err()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := s.rdb.HSet(ctx, redisclient.EnrollKey(e.CompetitionID, e.PlayerID), map[string]any{
+			"total":    e.CreditsTotal,
+			"used":     e.CreditsUsed,
+			"reserved": e.CreditsReserved,
+			"abandons": e.Abandons,
+		}).Err(); err != nil {
+			log.Printf("enrollment: mirror %s/%s: %v", e.CompetitionID, e.PlayerID, err)
+		}
+	}()
 }

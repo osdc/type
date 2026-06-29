@@ -15,11 +15,11 @@ INSERT INTO competitions (
     id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify,
     prompt_language, prompt_length_type, prompt_length_value, accuracy_floor,
     abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at,
-    join_code, status
+    join_code, status, visibility
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20
 )
-RETURNING id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at
+RETURNING id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at, visibility
 `
 
 type CreateCompetitionParams struct {
@@ -42,6 +42,7 @@ type CreateCompetitionParams struct {
 	ClosesAt             *time.Time `json:"closes_at"`
 	JoinCode             string     `json:"join_code"`
 	Status               string     `json:"status"`
+	Visibility           string     `json:"visibility"`
 }
 
 func (q *Queries) CreateCompetition(ctx context.Context, arg CreateCompetitionParams) (Competition, error) {
@@ -65,6 +66,7 @@ func (q *Queries) CreateCompetition(ctx context.Context, arg CreateCompetitionPa
 		arg.ClosesAt,
 		arg.JoinCode,
 		arg.Status,
+		arg.Visibility,
 	)
 	var i Competition
 	err := row.Scan(
@@ -88,6 +90,7 @@ func (q *Queries) CreateCompetition(ctx context.Context, arg CreateCompetitionPa
 		&i.JoinCode,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Visibility,
 	)
 	return i, err
 }
@@ -102,7 +105,7 @@ func (q *Queries) DeleteCompetition(ctx context.Context, id string) error {
 }
 
 const getCompetition = `-- name: GetCompetition :one
-SELECT id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at FROM competitions WHERE id = $1
+SELECT id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at, visibility FROM competitions WHERE id = $1
 `
 
 func (q *Queries) GetCompetition(ctx context.Context, id string) (Competition, error) {
@@ -129,12 +132,13 @@ func (q *Queries) GetCompetition(ctx context.Context, id string) (Competition, e
 		&i.JoinCode,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Visibility,
 	)
 	return i, err
 }
 
 const getCompetitionByJoinCode = `-- name: GetCompetitionByJoinCode :one
-SELECT id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at FROM competitions WHERE join_code = $1
+SELECT id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at, visibility FROM competitions WHERE join_code = $1
 `
 
 func (q *Queries) GetCompetitionByJoinCode(ctx context.Context, joinCode string) (Competition, error) {
@@ -161,12 +165,13 @@ func (q *Queries) GetCompetitionByJoinCode(ctx context.Context, joinCode string)
 		&i.JoinCode,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Visibility,
 	)
 	return i, err
 }
 
 const listCompetitionsByOrganizer = `-- name: ListCompetitionsByOrganizer :many
-SELECT id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at FROM competitions WHERE organizer_id = $1 ORDER BY created_at DESC
+SELECT id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at, visibility FROM competitions WHERE organizer_id = $1 ORDER BY created_at DESC
 `
 
 func (q *Queries) ListCompetitionsByOrganizer(ctx context.Context, organizerID string) ([]Competition, error) {
@@ -199,6 +204,7 @@ func (q *Queries) ListCompetitionsByOrganizer(ctx context.Context, organizerID s
 			&i.JoinCode,
 			&i.Status,
 			&i.CreatedAt,
+			&i.Visibility,
 		); err != nil {
 			return nil, err
 		}
@@ -211,7 +217,7 @@ func (q *Queries) ListCompetitionsByOrganizer(ctx context.Context, organizerID s
 }
 
 const listOpenToClose = `-- name: ListOpenToClose :many
-SELECT id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at FROM competitions
+SELECT id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at, visibility FROM competitions
 WHERE status = 'open'
   AND ((timing_type = 'scheduled' AND starts_at + (duration_ms || ' milliseconds')::interval <= now())
        OR (timing_type = 'window' AND closes_at <= now()))
@@ -248,6 +254,88 @@ func (q *Queries) ListOpenToClose(ctx context.Context) ([]Competition, error) {
 			&i.JoinCode,
 			&i.Status,
 			&i.CreatedAt,
+			&i.Visibility,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublicCompetitions = `-- name: ListPublicCompetitions :many
+SELECT c.id, c.organizer_id, c.name, c.mode, c.attempts_n, c.scoring, c.min_attempts_to_qualify, c.prompt_language, c.prompt_length_type, c.prompt_length_value, c.accuracy_floor, c.abandon_refund_cap, c.timing_type, c.starts_at, c.duration_ms, c.opens_at, c.closes_at, c.join_code, c.status, c.created_at, c.visibility, o.name AS organizer_name,
+       (SELECT count(*) FROM enrollments e WHERE e.competition_id = c.id) AS player_count
+FROM competitions c
+JOIN organizers o ON o.id = c.organizer_id
+WHERE c.visibility = 'public' AND c.status IN ('open', 'closed', 'finalized')
+ORDER BY c.created_at DESC
+LIMIT $1
+`
+
+type ListPublicCompetitionsRow struct {
+	ID                   string     `json:"id"`
+	OrganizerID          string     `json:"organizer_id"`
+	Name                 string     `json:"name"`
+	Mode                 string     `json:"mode"`
+	AttemptsN            int32      `json:"attempts_n"`
+	Scoring              string     `json:"scoring"`
+	MinAttemptsToQualify int32      `json:"min_attempts_to_qualify"`
+	PromptLanguage       string     `json:"prompt_language"`
+	PromptLengthType     string     `json:"prompt_length_type"`
+	PromptLengthValue    int32      `json:"prompt_length_value"`
+	AccuracyFloor        float64    `json:"accuracy_floor"`
+	AbandonRefundCap     int32      `json:"abandon_refund_cap"`
+	TimingType           string     `json:"timing_type"`
+	StartsAt             *time.Time `json:"starts_at"`
+	DurationMs           *int64     `json:"duration_ms"`
+	OpensAt              *time.Time `json:"opens_at"`
+	ClosesAt             *time.Time `json:"closes_at"`
+	JoinCode             string     `json:"join_code"`
+	Status               string     `json:"status"`
+	CreatedAt            time.Time  `json:"created_at"`
+	Visibility           string     `json:"visibility"`
+	OrganizerName        string     `json:"organizer_name"`
+	PlayerCount          int64      `json:"player_count"`
+}
+
+// The public discovery feed: published competitions players can find without a code.
+func (q *Queries) ListPublicCompetitions(ctx context.Context, limit int32) ([]ListPublicCompetitionsRow, error) {
+	rows, err := q.db.Query(ctx, listPublicCompetitions, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicCompetitionsRow{}
+	for rows.Next() {
+		var i ListPublicCompetitionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizerID,
+			&i.Name,
+			&i.Mode,
+			&i.AttemptsN,
+			&i.Scoring,
+			&i.MinAttemptsToQualify,
+			&i.PromptLanguage,
+			&i.PromptLengthType,
+			&i.PromptLengthValue,
+			&i.AccuracyFloor,
+			&i.AbandonRefundCap,
+			&i.TimingType,
+			&i.StartsAt,
+			&i.DurationMs,
+			&i.OpensAt,
+			&i.ClosesAt,
+			&i.JoinCode,
+			&i.Status,
+			&i.CreatedAt,
+			&i.Visibility,
+			&i.OrganizerName,
+			&i.PlayerCount,
 		); err != nil {
 			return nil, err
 		}
@@ -260,7 +348,7 @@ func (q *Queries) ListOpenToClose(ctx context.Context) ([]Competition, error) {
 }
 
 const listScheduledToOpen = `-- name: ListScheduledToOpen :many
-SELECT id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at FROM competitions
+SELECT id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at, visibility FROM competitions
 WHERE status = 'draft'
   AND ((timing_type = 'scheduled' AND starts_at <= now())
        OR (timing_type = 'window' AND opens_at <= now()))
@@ -297,6 +385,7 @@ func (q *Queries) ListScheduledToOpen(ctx context.Context) ([]Competition, error
 			&i.JoinCode,
 			&i.Status,
 			&i.CreatedAt,
+			&i.Visibility,
 		); err != nil {
 			return nil, err
 		}
@@ -308,14 +397,54 @@ func (q *Queries) ListScheduledToOpen(ctx context.Context) ([]Competition, error
 	return items, nil
 }
 
+const setCompetitionVisibility = `-- name: SetCompetitionVisibility :one
+UPDATE competitions SET visibility = $2 WHERE id = $1 RETURNING id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at, visibility
+`
+
+type SetCompetitionVisibilityParams struct {
+	ID         string `json:"id"`
+	Visibility string `json:"visibility"`
+}
+
+// Visibility can be toggled at any point in the lifecycle (unlike config edits).
+func (q *Queries) SetCompetitionVisibility(ctx context.Context, arg SetCompetitionVisibilityParams) (Competition, error) {
+	row := q.db.QueryRow(ctx, setCompetitionVisibility, arg.ID, arg.Visibility)
+	var i Competition
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizerID,
+		&i.Name,
+		&i.Mode,
+		&i.AttemptsN,
+		&i.Scoring,
+		&i.MinAttemptsToQualify,
+		&i.PromptLanguage,
+		&i.PromptLengthType,
+		&i.PromptLengthValue,
+		&i.AccuracyFloor,
+		&i.AbandonRefundCap,
+		&i.TimingType,
+		&i.StartsAt,
+		&i.DurationMs,
+		&i.OpensAt,
+		&i.ClosesAt,
+		&i.JoinCode,
+		&i.Status,
+		&i.CreatedAt,
+		&i.Visibility,
+	)
+	return i, err
+}
+
 const updateCompetitionConfig = `-- name: UpdateCompetitionConfig :one
 UPDATE competitions SET
     name = $2, mode = $3, attempts_n = $4, scoring = $5, min_attempts_to_qualify = $6,
     prompt_language = $7, prompt_length_type = $8, prompt_length_value = $9,
     accuracy_floor = $10, abandon_refund_cap = $11, timing_type = $12,
-    starts_at = $13, duration_ms = $14, opens_at = $15, closes_at = $16
+    starts_at = $13, duration_ms = $14, opens_at = $15, closes_at = $16,
+    visibility = $17
 WHERE id = $1 AND status = 'draft'
-RETURNING id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at
+RETURNING id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at, visibility
 `
 
 type UpdateCompetitionConfigParams struct {
@@ -335,6 +464,7 @@ type UpdateCompetitionConfigParams struct {
 	DurationMs           *int64     `json:"duration_ms"`
 	OpensAt              *time.Time `json:"opens_at"`
 	ClosesAt             *time.Time `json:"closes_at"`
+	Visibility           string     `json:"visibility"`
 }
 
 // Only allowed while in draft (enforced in the service layer and the WHERE clause).
@@ -356,6 +486,7 @@ func (q *Queries) UpdateCompetitionConfig(ctx context.Context, arg UpdateCompeti
 		arg.DurationMs,
 		arg.OpensAt,
 		arg.ClosesAt,
+		arg.Visibility,
 	)
 	var i Competition
 	err := row.Scan(
@@ -379,12 +510,13 @@ func (q *Queries) UpdateCompetitionConfig(ctx context.Context, arg UpdateCompeti
 		&i.JoinCode,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Visibility,
 	)
 	return i, err
 }
 
 const updateCompetitionStatus = `-- name: UpdateCompetitionStatus :one
-UPDATE competitions SET status = $2 WHERE id = $1 RETURNING id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at
+UPDATE competitions SET status = $2 WHERE id = $1 RETURNING id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify, prompt_language, prompt_length_type, prompt_length_value, accuracy_floor, abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at, join_code, status, created_at, visibility
 `
 
 type UpdateCompetitionStatusParams struct {
@@ -416,6 +548,7 @@ func (q *Queries) UpdateCompetitionStatus(ctx context.Context, arg UpdateCompeti
 		&i.JoinCode,
 		&i.Status,
 		&i.CreatedAt,
+		&i.Visibility,
 	)
 	return i, err
 }

@@ -43,6 +43,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "NOT_DRAFT", err.Error())
 	case errors.Is(err, competition.ErrInvalidTransition):
 		writeError(w, http.StatusConflict, "INVALID_TRANSITION", err.Error())
+	case errors.Is(err, competition.ErrInvalidVisibility):
+		writeError(w, http.StatusBadRequest, "INVALID_VISIBILITY", err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "INTERNAL", "internal error")
 	}

@@ -58,7 +58,7 @@ func (e *env) comp(t *testing.T, scoring string, minQ int) sqlc.Competition {
 		MinAttemptsToQualify: int32(minQ), PromptLanguage: "english-1k",
 		PromptLengthType: "words", PromptLengthValue: 10, AccuracyFloor: 0.9, AbandonRefundCap: 2,
 		TimingType: competition.TimingWindow, OpensAt: &opens, ClosesAt: &closes,
-		JoinCode: id.JoinCode(), Status: competition.StatusOpen,
+		JoinCode: id.JoinCode(), Status: competition.StatusOpen, Visibility: competition.VisibilityUnlisted,
 	})
 	if err != nil {
 		t.Fatal(err)

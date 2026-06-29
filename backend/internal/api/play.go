@@ -84,6 +84,29 @@ func (d Deps) handleWS(w http.ResponseWriter, r *http.Request) {
 	d.Run.ServeWS(w, r, run.Player{ID: player.ID, Name: player.DisplayName})
 }
 
+// handleMyCompetitions lists the competitions the caller has enrolled in, with the
+// player's remaining credits — the "My competitions" view in the player app.
+func (d Deps) handleMyCompetitions(w http.ResponseWriter, r *http.Request) {
+	player := auth.MustPlayer(r.Context())
+	rows, err := d.Queries.ListPlayerCompetitions(r.Context(), player.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "list failed")
+		return
+	}
+	type myComp struct {
+		Competition competition.DTO `json:"competition"`
+		CreditsLeft int             `json:"creditsLeft"`
+	}
+	out := make([]myComp, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, myComp{
+			Competition: competition.ToDTO(row.Competition),
+			CreditsLeft: int(row.CreditsTotal - row.CreditsUsed - row.CreditsReserved),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"competitions": out})
+}
+
 // handleLeaderboard returns the competition leaderboard by join code.
 func (d Deps) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 	comp, err := d.Competitions.GetByJoinCode(r.Context(), chi.URLParam(r, "code"))

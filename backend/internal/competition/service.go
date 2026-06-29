@@ -16,6 +16,7 @@ var (
 	ErrForbidden         = errors.New("not the owning organizer")
 	ErrNotDraft          = errors.New("competition is not editable (not draft)")
 	ErrInvalidTransition = errors.New("invalid status transition")
+	ErrInvalidVisibility = errors.New("invalid visibility")
 )
 
 // Service provides competition persistence and lifecycle operations.
@@ -55,6 +56,7 @@ func (s *Service) Create(ctx context.Context, organizerID string, in Input) (sql
 		ClosesAt:             n.ClosesAt,
 		JoinCode:             id.JoinCode(),
 		Status:               StatusDraft,
+		Visibility:           n.Visibility,
 	})
 }
 
@@ -123,6 +125,7 @@ func (s *Service) UpdateConfig(ctx context.Context, compID, organizerID string, 
 		DurationMs:           n.DurationMs,
 		OpensAt:              n.OpensAt,
 		ClosesAt:             n.ClosesAt,
+		Visibility:           n.Visibility,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Lost the draft race (status changed between read and update).
@@ -146,6 +149,12 @@ func (s *Service) Transition(ctx context.Context, compID, organizerID, to string
 	if err != nil {
 		return sqlc.Competition{}, err
 	}
+	// Idempotent: the scheduler may have already advanced the status (e.g. auto-opened
+	// a window competition) between the page load and the organizer's click. Treat a
+	// no-op transition as success so a benign race never surfaces as an error.
+	if c.Status == to {
+		return c, nil
+	}
 	if !allowedTransition(c.Status, to) {
 		return sqlc.Competition{}, ErrInvalidTransition
 	}
@@ -156,6 +165,23 @@ func (s *Service) Transition(ctx context.Context, compID, organizerID, to string
 func (s *Service) SetStatus(ctx context.Context, compID, to string) error {
 	_, err := s.q.UpdateCompetitionStatus(ctx, sqlc.UpdateCompetitionStatusParams{ID: compID, Status: to})
 	return err
+}
+
+// SetVisibility publishes or unlists a competition. Unlike config edits, visibility
+// can change at any point in the lifecycle.
+func (s *Service) SetVisibility(ctx context.Context, compID, organizerID, visibility string) (sqlc.Competition, error) {
+	if visibility != VisibilityPublic && visibility != VisibilityUnlisted {
+		return sqlc.Competition{}, ErrInvalidVisibility
+	}
+	if _, err := s.owned(ctx, compID, organizerID); err != nil {
+		return sqlc.Competition{}, err
+	}
+	return s.q.SetCompetitionVisibility(ctx, sqlc.SetCompetitionVisibilityParams{ID: compID, Visibility: visibility})
+}
+
+// ListPublic returns the public discovery feed.
+func (s *Service) ListPublic(ctx context.Context, limit int32) ([]sqlc.ListPublicCompetitionsRow, error) {
+	return s.q.ListPublicCompetitions(ctx, limit)
 }
 
 // allowedTransition encodes the forward-only lifecycle (§6).

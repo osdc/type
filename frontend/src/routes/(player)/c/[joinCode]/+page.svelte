@@ -16,14 +16,41 @@
 	let prompt = $state('');
 	let typed = $state<string[]>([]);
 	let result = $state<RunResult | null>(null);
+	let durationMs = $state(0);
+	let timeLeft = $state(0);
+	let promptEl = $state<HTMLDivElement | null>(null);
 
 	let client: RunClient | null = null;
+	let gradingTimer: ReturnType<typeof setTimeout> | null = null;
+	let raceTimer: ReturnType<typeof setTimeout> | null = null;
+	let tickTimer: ReturnType<typeof setInterval> | null = null;
+
+	function clearGradingTimer() {
+		if (gradingTimer) {
+			clearTimeout(gradingTimer);
+			gradingTimer = null;
+		}
+	}
+
+	function clearRaceTimers() {
+		if (raceTimer) clearTimeout(raceTimer);
+		if (tickTimer) clearInterval(tickTimer);
+		raceTimer = null;
+		tickTimer = null;
+	}
 
 	const creditsLeft = $derived(enrollment?.creditsLeft ?? 0);
 	const canPlay = $derived(
 		competition.status === 'open' && creditsLeft > 0 && (phase === 'idle' || phase === 'result')
 	);
 	const promptChars = $derived([...prompt]);
+	const isTimeMode = $derived(durationMs > 0);
+
+	// Keep the active character in view for long (time-mode) prompts.
+	$effect(() => {
+		void typed.length;
+		promptEl?.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
+	});
 
 	async function enroll() {
 		error = '';
@@ -41,23 +68,41 @@
 		error = '';
 		result = null;
 		typed = [];
+		durationMs = 0;
+		timeLeft = 0;
 		phase = 'connecting';
 		try {
 			client = new RunClient({
 				onRace: (race: RaceInfo) => {
 					prompt = race.prompt;
+					durationMs = race.durationMs ?? 0;
 					phase = 'typing';
 				},
+				onStart: () => {
+					if (durationMs > 0) startRaceTimer(durationMs);
+				},
 				onResult: (r: RunResult) => {
+					clearGradingTimer();
+					clearRaceTimers();
 					result = r;
 					phase = 'result';
 					if (enrollment) enrollment = { ...enrollment, creditsLeft: r.creditsLeft };
 					cleanupClient();
 				},
 				onError: (code) => {
+					clearGradingTimer();
 					error = code;
 					phase = 'idle';
 					cleanupClient();
+				},
+				onClose: () => {
+					// If the socket drops while we're still waiting on a grade, don't hang
+					// at "Grading…" forever — surface it so the player can retry.
+					if (phase === 'grading' || phase === 'typing') {
+						clearGradingTimer();
+						error = 'Connection lost before grading finished. Please try again.';
+						phase = 'idle';
+					}
 				}
 			});
 			await client.connect();
@@ -70,8 +115,38 @@
 	}
 
 	function cleanupClient() {
+		clearRaceTimers();
 		client?.close();
 		client = null;
+	}
+
+	// startRaceTimer drives the time-mode countdown and auto-submits at expiry.
+	function startRaceTimer(ms: number) {
+		clearRaceTimers();
+		const deadline = Date.now() + ms;
+		timeLeft = Math.ceil(ms / 1000);
+		tickTimer = setInterval(() => {
+			timeLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+		}, 200);
+		raceTimer = setTimeout(() => submitRun(), ms);
+	}
+
+	// submitRun flushes keys, signals done, and arms the grading watchdog.
+	function submitRun() {
+		if (phase !== 'typing' || !client) return;
+		clearRaceTimers();
+		phase = 'grading';
+		client.done();
+		// Watchdog: a healthy grade returns within a second or two. If nothing
+		// comes back, fail loudly instead of spinning forever.
+		clearGradingTimer();
+		gradingTimer = setTimeout(() => {
+			if (phase === 'grading') {
+				error = 'Grading timed out. Please try again.';
+				phase = 'idle';
+				cleanupClient();
+			}
+		}, 15000);
 	}
 
 	function onKeydown(e: KeyboardEvent) {
@@ -90,9 +165,10 @@
 			e.preventDefault();
 			typed = [...typed, e.key];
 			client.recordKey(e.key);
-			if (typed.length >= promptChars.length) {
-				phase = 'grading';
-				client.done();
+			// Fixed-words mode ends when the prompt is fully typed. Time mode ends on
+			// the clock (see startRaceTimer), so don't finish early there.
+			if (!isTimeMode && typed.length >= promptChars.length) {
+				submitRun();
 			}
 		}
 	}
@@ -102,7 +178,10 @@
 		return typed[i] === promptChars[i] ? 'ok' : 'bad';
 	}
 
-	onDestroy(cleanupClient);
+	onDestroy(() => {
+		clearGradingTimer();
+		cleanupClient();
+	});
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -134,7 +213,10 @@
 			<a class="btn primary" href="/c/{data.code}/heat">Go to heat lobby →</a>
 		</div>
 	{:else if phase === 'typing' || phase === 'grading'}
-		<div class="prompt" class:grading={phase === 'grading'}>
+		{#if isTimeMode}
+			<div class="timer" class:low={timeLeft <= 5}>{timeLeft}s</div>
+		{/if}
+		<div class="prompt" class:grading={phase === 'grading'} class:scroll={isTimeMode} bind:this={promptEl}>
 			{#each promptChars as ch, i (i)}<span class={charClass(i)}>{ch}</span>{/each}
 		</div>
 		<p class="muted">{phase === 'grading' ? 'Grading…' : 'Type the text above. Just start typing.'}</p>
@@ -184,8 +266,22 @@
 		margin: 1.5rem 0;
 		user-select: none;
 	}
+	.prompt.scroll {
+		max-height: 9.6rem;
+		overflow-y: hidden;
+	}
 	.prompt.grading {
 		opacity: 0.6;
+	}
+	.timer {
+		font-size: 2.2rem;
+		font-weight: 700;
+		color: var(--accent);
+		margin: 1rem 0 0.25rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.timer.low {
+		color: var(--error);
 	}
 	.prompt .ok {
 		color: var(--correct);

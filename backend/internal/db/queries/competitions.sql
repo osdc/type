@@ -3,9 +3,9 @@ INSERT INTO competitions (
     id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify,
     prompt_language, prompt_length_type, prompt_length_value, accuracy_floor,
     abandon_refund_cap, timing_type, starts_at, duration_ms, opens_at, closes_at,
-    join_code, status
+    join_code, status, visibility
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20
 )
 RETURNING *;
 
@@ -24,12 +24,27 @@ UPDATE competitions SET
     name = $2, mode = $3, attempts_n = $4, scoring = $5, min_attempts_to_qualify = $6,
     prompt_language = $7, prompt_length_type = $8, prompt_length_value = $9,
     accuracy_floor = $10, abandon_refund_cap = $11, timing_type = $12,
-    starts_at = $13, duration_ms = $14, opens_at = $15, closes_at = $16
+    starts_at = $13, duration_ms = $14, opens_at = $15, closes_at = $16,
+    visibility = $17
 WHERE id = $1 AND status = 'draft'
 RETURNING *;
 
 -- name: UpdateCompetitionStatus :one
 UPDATE competitions SET status = $2 WHERE id = $1 RETURNING *;
+
+-- name: SetCompetitionVisibility :one
+-- Visibility can be toggled at any point in the lifecycle (unlike config edits).
+UPDATE competitions SET visibility = $2 WHERE id = $1 RETURNING *;
+
+-- name: ListPublicCompetitions :many
+-- The public discovery feed: published competitions players can find without a code.
+SELECT c.*, o.name AS organizer_name,
+       (SELECT count(*) FROM enrollments e WHERE e.competition_id = c.id) AS player_count
+FROM competitions c
+JOIN organizers o ON o.id = c.organizer_id
+WHERE c.visibility = 'public' AND c.status IN ('open', 'closed', 'finalized')
+ORDER BY c.created_at DESC
+LIMIT $1;
 
 -- name: DeleteCompetition :exec
 DELETE FROM competitions WHERE id = $1 AND status = 'draft';

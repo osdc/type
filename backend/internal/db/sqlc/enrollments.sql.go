@@ -290,6 +290,67 @@ func (q *Queries) ListLeaderboard(ctx context.Context, arg ListLeaderboardParams
 	return items, nil
 }
 
+const listPlayerCompetitions = `-- name: ListPlayerCompetitions :many
+SELECT c.id, c.organizer_id, c.name, c.mode, c.attempts_n, c.scoring, c.min_attempts_to_qualify, c.prompt_language, c.prompt_length_type, c.prompt_length_value, c.accuracy_floor, c.abandon_refund_cap, c.timing_type, c.starts_at, c.duration_ms, c.opens_at, c.closes_at, c.join_code, c.status, c.created_at, c.visibility, e.credits_total, e.credits_used, e.credits_reserved
+FROM enrollments e
+JOIN competitions c ON c.id = e.competition_id
+WHERE e.player_id = $1
+ORDER BY e.created_at DESC
+`
+
+type ListPlayerCompetitionsRow struct {
+	Competition     Competition `json:"competition"`
+	CreditsTotal    int32       `json:"credits_total"`
+	CreditsUsed     int32       `json:"credits_used"`
+	CreditsReserved int32       `json:"credits_reserved"`
+}
+
+// Competitions the player has enrolled in, with their credit ledger, newest first.
+func (q *Queries) ListPlayerCompetitions(ctx context.Context, playerID string) ([]ListPlayerCompetitionsRow, error) {
+	rows, err := q.db.Query(ctx, listPlayerCompetitions, playerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlayerCompetitionsRow{}
+	for rows.Next() {
+		var i ListPlayerCompetitionsRow
+		if err := rows.Scan(
+			&i.Competition.ID,
+			&i.Competition.OrganizerID,
+			&i.Competition.Name,
+			&i.Competition.Mode,
+			&i.Competition.AttemptsN,
+			&i.Competition.Scoring,
+			&i.Competition.MinAttemptsToQualify,
+			&i.Competition.PromptLanguage,
+			&i.Competition.PromptLengthType,
+			&i.Competition.PromptLengthValue,
+			&i.Competition.AccuracyFloor,
+			&i.Competition.AbandonRefundCap,
+			&i.Competition.TimingType,
+			&i.Competition.StartsAt,
+			&i.Competition.DurationMs,
+			&i.Competition.OpensAt,
+			&i.Competition.ClosesAt,
+			&i.Competition.JoinCode,
+			&i.Competition.Status,
+			&i.Competition.CreatedAt,
+			&i.Competition.Visibility,
+			&i.CreditsTotal,
+			&i.CreditsUsed,
+			&i.CreditsReserved,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const refundCredit = `-- name: RefundCredit :one
 UPDATE enrollments
 SET credits_reserved = credits_reserved - 1, abandons = abandons + 1

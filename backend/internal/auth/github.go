@@ -28,6 +28,18 @@ type GitHubAuth struct {
 	sessions    *Sessions
 	frontendURL string
 	configured  bool
+	// loginEnabled gates whether new logins are accepted (admin maintenance
+	// toggle). nil means always allowed.
+	loginEnabled func(context.Context) bool
+}
+
+// SetLoginGate installs a predicate consulted before issuing a new session, so
+// an admin can pause logins without restarting the server.
+func (g *GitHubAuth) SetLoginGate(fn func(context.Context) bool) { g.loginEnabled = fn }
+
+// loginsAllowed reports whether new logins are currently accepted.
+func (g *GitHubAuth) loginsAllowed(ctx context.Context) bool {
+	return g.loginEnabled == nil || g.loginEnabled(ctx)
 }
 
 // NewGitHubAuth builds the GitHub OAuth handler. If clientID/secret are empty the
@@ -52,6 +64,10 @@ func NewGitHubAuth(clientID, secret, publicBaseURL, frontendURL string, svc *Ser
 func (g *GitHubAuth) Login(w http.ResponseWriter, r *http.Request) {
 	if !g.configured {
 		http.Error(w, `{"error":"OAUTH_NOT_CONFIGURED"}`, http.StatusServiceUnavailable)
+		return
+	}
+	if !g.loginsAllowed(r.Context()) {
+		http.Redirect(w, r, g.frontendURL+"/?error=login_disabled", http.StatusFound)
 		return
 	}
 	state, err := randomToken()
@@ -79,6 +95,10 @@ func (g *GitHubAuth) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if !g.loginsAllowed(ctx) {
+		http.Redirect(w, r, g.frontendURL+"/?error=login_disabled", http.StatusFound)
+		return
+	}
 
 	stateC, err := r.Cookie(stateCookie)
 	if err != nil || stateC.Value == "" || stateC.Value != r.URL.Query().Get("state") {

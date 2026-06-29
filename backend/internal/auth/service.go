@@ -97,6 +97,11 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if player.Banned {
+			// Banned players are locked out: behave as if logged out.
+			next.ServeHTTP(w, r)
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(withPlayer(r.Context(), player)))
 	})
 }

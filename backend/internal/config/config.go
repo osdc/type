@@ -20,6 +20,8 @@ type Config struct {
 	GitHubClientID string
 	GitHubSecret   string
 	DevAuth        bool
+	AdminUser      string
+	AdminPassword  string
 }
 
 // Load reads configuration from environment variables, applying defaults for
@@ -38,6 +40,8 @@ func Load() (*Config, error) {
 		GitHubClientID: env("GITHUB_CLIENT_ID", ""),
 		GitHubSecret:   env("GITHUB_CLIENT_SECRET", ""),
 		DevAuth:        env("DEV_AUTH", "") == "true",
+		AdminUser:      env("ADMIN_USER", "admin"),
+		AdminPassword:  env("ADMIN_PASSWORD", ""),
 	}
 
 	hours, err := strconv.Atoi(env("SESSION_TTL_HOURS", "168"))
@@ -52,6 +56,12 @@ func Load() (*Config, error) {
 // OAuthConfigured reports whether GitHub OAuth credentials are present.
 func (c *Config) OAuthConfigured() bool {
 	return c.GitHubClientID != "" && c.GitHubSecret != ""
+}
+
+// AdminConfigured reports whether the super-admin panel is enabled (a password
+// must be set; the panel is disabled otherwise).
+func (c *Config) AdminConfigured() bool {
+	return c.AdminPassword != ""
 }
 
 func env(key, def string) string {

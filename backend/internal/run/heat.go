@@ -166,8 +166,16 @@ func (h *heat) start(ctx context.Context) {
 		_ = h.mgr.q.SetAttemptPrompt(ctx, sqlc.SetAttemptPromptParams{ID: mem.attemptID, PromptID: &pid})
 		mem.c.send(RaceMessage{
 			Type: MsgRace, RaceID: mem.attemptID, Prompt: p.Text,
-			StartsAt: startsAt, Mode: h.comp.Mode,
+			StartsAt: startsAt, DurationMs: raceDurationMs(h.comp), Mode: h.comp.Mode,
 		}, true)
+	}
+
+	// In time mode the clock ends the race, so cap the heat's lifetime to the
+	// configured duration (plus a small grace for the final batch flush) rather
+	// than the generic max-race ceiling.
+	closeAfter := maxRace
+	if d := raceDurationMs(h.comp); d > 0 {
+		closeAfter = time.Duration(d)*time.Millisecond + 3*time.Second
 	}
 
 	// Activate at startsAt, then run the tick loop.
@@ -179,7 +187,7 @@ func (h *heat) start(ctx context.Context) {
 		h.mu.Unlock()
 		_ = h.mgr.q.StartHeat(ctx, h.id)
 		go h.tickLoop(ctx)
-		time.AfterFunc(maxRace, func() { h.closeAll(ctx, "") })
+		time.AfterFunc(closeAfter, func() { h.closeAll(ctx, "") })
 	})
 }
 
@@ -244,7 +252,7 @@ func (m *HeatManager) ingest(mem *heatMember, h *heat, msg ClientMessage) {
 }
 
 // finish grades, commits and reports a single member's run.
-func (m *HeatManager) finish(ctx context.Context, mem *heatMember, h *heat) {
+func (m *HeatManager) finish(_ context.Context, mem *heatMember, h *heat) {
 	h.mu.Lock()
 	if mem.done {
 		h.mu.Unlock()
@@ -258,7 +266,12 @@ func (m *HeatManager) finish(ctx context.Context, mem *heatMember, h *heat) {
 	allDone := h.allDoneLocked()
 	h.mu.Unlock()
 
-	g := GradeRun(promptText, ks, envelopeOK, h.comp.AccuracyFloor)
+	// Persist on a detached, bounded context so a player disconnect (or an expired
+	// request context) can't abort the commit and lose the grade.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	g := GradeRun(promptText, ks, envelopeOK, h.comp.AccuracyFloor, raceDurationMs(h.comp))
 	heatID := h.id
 	verdict := g.Verdict
 	attempt, err := m.enroll.Commit(ctx, mem.attemptID, enrollment.CommitData{

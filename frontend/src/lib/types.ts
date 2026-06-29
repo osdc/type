@@ -5,11 +5,14 @@ export interface Player {
 	login: string;
 	displayName: string;
 	avatarUrl: string;
+	isOrganizer: boolean;
 }
 
 export interface MeResponse {
 	authenticated: boolean;
 	player?: Player;
+	organizersEnabled: boolean;
+	publicFeedEnabled: boolean;
 }
 
 export type Mode = 'heat' | 'individual';
@@ -17,6 +20,7 @@ export type Scoring = 'best_of_n' | 'average_of_n';
 export type LengthType = 'words' | 'time';
 export type TimingType = 'scheduled' | 'window';
 export type CompetitionStatus = 'draft' | 'open' | 'closed' | 'finalized';
+export type Visibility = 'public' | 'unlisted';
 
 export interface PromptLength {
 	type: LengthType;
@@ -50,6 +54,7 @@ export interface Competition {
 	timing: Timing;
 	joinCode: string;
 	status: CompetitionStatus;
+	visibility: Visibility;
 	createdAt: string;
 }
 
@@ -63,6 +68,26 @@ export interface CompetitionInput {
 	accuracyFloor?: number;
 	abandonRefundCap?: number;
 	timing: Timing;
+	visibility?: Visibility;
+}
+
+// MyCompetition is an entry in the player's joined-competitions list.
+export interface MyCompetition {
+	competition: Competition;
+	creditsLeft: number;
+}
+
+// FeedCompetition is a public-feed entry (subset of Competition + discovery metadata).
+export interface FeedCompetition {
+	id: string;
+	name: string;
+	mode: Mode;
+	scoring: Scoring;
+	status: CompetitionStatus;
+	joinCode: string;
+	organizerName: string;
+	playerCount: number;
+	createdAt: string;
 }
 
 export interface ValidationFields {

@@ -34,6 +34,7 @@ type Querier interface {
 	GetPlayerByGitHubID(ctx context.Context, githubID int64) (Player, error)
 	GetPrompt(ctx context.Context, id string) (Prompt, error)
 	GetRunAudit(ctx context.Context, attemptID string) (RunsAudit, error)
+	GetSetting(ctx context.Context, key string) (string, error)
 	// Idempotent on (enrollment_id, idempotency_key): a replay returns no row.
 	InsertReservedAttempt(ctx context.Context, arg InsertReservedAttemptParams) (Attempt, error)
 	ListCommittedAttempts(ctx context.Context, enrollmentID string) ([]Attempt, error)
@@ -46,8 +47,14 @@ type Querier interface {
 	ListLeaderboard(ctx context.Context, arg ListLeaderboardParams) ([]ListLeaderboardRow, error)
 	// Open competitions whose window has elapsed.
 	ListOpenToClose(ctx context.Context) ([]Competition, error)
+	// Competitions the player has enrolled in, with their credit ledger, newest first.
+	ListPlayerCompetitions(ctx context.Context, playerID string) ([]ListPlayerCompetitionsRow, error)
+	ListPlayers(ctx context.Context) ([]Player, error)
+	// The public discovery feed: published competitions players can find without a code.
+	ListPublicCompetitions(ctx context.Context, limit int32) ([]ListPublicCompetitionsRow, error)
 	// Draft/scheduled competitions whose start time has arrived.
 	ListScheduledToOpen(ctx context.Context) ([]Competition, error)
+	ListSettings(ctx context.Context) ([]ServerSetting, error)
 	RefundCredit(ctx context.Context, id string) (Enrollment, error)
 	// Atomic capacity check + reservation. Returns no row if at capacity.
 	ReserveCredit(ctx context.Context, id string) (Enrollment, error)
@@ -57,7 +64,12 @@ type Querier interface {
 	SetAttemptHeat(ctx context.Context, arg SetAttemptHeatParams) error
 	SetAttemptHeld(ctx context.Context, arg SetAttemptHeldParams) error
 	SetAttemptPrompt(ctx context.Context, arg SetAttemptPromptParams) error
+	// Visibility can be toggled at any point in the lifecycle (unlike config edits).
+	SetCompetitionVisibility(ctx context.Context, arg SetCompetitionVisibilityParams) (Competition, error)
 	SetHeatStatus(ctx context.Context, arg SetHeatStatusParams) error
+	SetPlayerBanned(ctx context.Context, arg SetPlayerBannedParams) (Player, error)
+	SetPlayerDisplayName(ctx context.Context, arg SetPlayerDisplayNameParams) (Player, error)
+	SetPlayerOrganizer(ctx context.Context, arg SetPlayerOrganizerParams) (Player, error)
 	StartHeat(ctx context.Context, id string) error
 	// Only allowed while in draft (enforced in the service layer and the WHERE clause).
 	UpdateCompetitionConfig(ctx context.Context, arg UpdateCompetitionConfigParams) (Competition, error)
@@ -66,6 +78,7 @@ type Querier interface {
 	UpdateEnrollmentAggregate(ctx context.Context, arg UpdateEnrollmentAggregateParams) error
 	UpsertOrganizer(ctx context.Context, arg UpsertOrganizerParams) (Organizer, error)
 	UpsertPlayer(ctx context.Context, arg UpsertPlayerParams) (Player, error)
+	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
 }
 
 var _ Querier = (*Queries)(nil)

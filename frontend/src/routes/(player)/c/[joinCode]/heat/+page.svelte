@@ -25,12 +25,38 @@
 	let typed = $state<string[]>([]);
 	let board = $state<BoardEntry[]>([]);
 	let result = $state<RunResult | null>(null);
+	let durationMs = $state(0);
+	let timeLeft = $state(0);
+	let promptEl = $state<HTMLDivElement | null>(null);
 
 	let client: RunClient | null = null;
 	let countdownTimer: ReturnType<typeof setInterval> | null = null;
+	let gradingTimer: ReturnType<typeof setTimeout> | null = null;
+	let raceTimer: ReturnType<typeof setTimeout> | null = null;
+	let tickTimer: ReturnType<typeof setInterval> | null = null;
+
+	function clearGradingTimer() {
+		if (gradingTimer) {
+			clearTimeout(gradingTimer);
+			gradingTimer = null;
+		}
+	}
+
+	function clearRaceTimers() {
+		if (raceTimer) clearTimeout(raceTimer);
+		if (tickTimer) clearInterval(tickTimer);
+		raceTimer = null;
+		tickTimer = null;
+	}
 
 	const creditsLeft = $derived(enrollment?.creditsLeft ?? 0);
 	const promptChars = $derived([...prompt]);
+	const isTimeMode = $derived(durationMs > 0);
+
+	$effect(() => {
+		void typed.length;
+		promptEl?.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
+	});
 	const canRace = $derived(
 		competition.status === 'open' && creditsLeft > 0 && (phase === 'idle' || phase === 'result')
 	);
@@ -49,6 +75,8 @@
 		result = null;
 		typed = [];
 		board = [];
+		durationMs = 0;
+		timeLeft = 0;
 		phase = 'lobby';
 		try {
 			client = new RunClient({
@@ -58,26 +86,37 @@
 				},
 				onRace: (r: RaceInfo) => {
 					prompt = r.prompt;
+					durationMs = r.durationMs ?? 0;
 					phase = 'countdown';
 					startCountdown(r.startsAt);
 				},
 				onStart: () => {
 					stopCountdown();
 					phase = 'racing';
+					if (durationMs > 0) startRaceTimer(durationMs);
 				},
 				onTick: (b: BoardEntry[]) => {
 					board = b;
 				},
 				onResult: (r: RunResult) => {
+					clearGradingTimer();
 					result = r;
 					phase = 'result';
 					if (enrollment) enrollment = { ...enrollment, creditsLeft: r.creditsLeft };
 					cleanup();
 				},
 				onError: (code) => {
+					clearGradingTimer();
 					error = code;
 					phase = 'idle';
 					cleanup();
+				},
+				onClose: () => {
+					if (phase === 'grading' || phase === 'racing') {
+						clearGradingTimer();
+						error = 'Connection lost before grading finished. Please try again.';
+						phase = 'idle';
+					}
 				}
 			});
 			await client.connect();
@@ -104,8 +143,36 @@
 
 	function cleanup() {
 		stopCountdown();
+		clearGradingTimer();
+		clearRaceTimers();
 		client?.close();
 		client = null;
+	}
+
+	// startRaceTimer drives the time-mode countdown and auto-submits at expiry.
+	function startRaceTimer(ms: number) {
+		clearRaceTimers();
+		const deadline = Date.now() + ms;
+		timeLeft = Math.ceil(ms / 1000);
+		tickTimer = setInterval(() => {
+			timeLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+		}, 200);
+		raceTimer = setTimeout(() => submitRun(), ms);
+	}
+
+	function submitRun() {
+		if (phase !== 'racing' || !client) return;
+		clearRaceTimers();
+		phase = 'grading';
+		client.done();
+		clearGradingTimer();
+		gradingTimer = setTimeout(() => {
+			if (phase === 'grading') {
+				error = 'Grading timed out. Please try again.';
+				phase = 'idle';
+				cleanup();
+			}
+		}, 15000);
 	}
 
 	function onKeydown(e: KeyboardEvent) {
@@ -123,9 +190,9 @@
 			e.preventDefault();
 			typed = [...typed, e.key];
 			client.recordKey(e.key);
-			if (typed.length >= promptChars.length) {
-				phase = 'grading';
-				client.done();
+			// Time mode ends on the clock; fixed-words mode ends when fully typed.
+			if (!isTimeMode && typed.length >= promptChars.length) {
+				submitRun();
 			}
 		}
 	}
@@ -171,8 +238,11 @@
 			<p class="muted">Get ready…</p>
 		</div>
 	{:else if phase === 'racing' || phase === 'grading'}
+		{#if isTimeMode}
+			<div class="timer" class:low={timeLeft <= 5}>{timeLeft}s</div>
+		{/if}
 		<div class="live">
-			<div class="prompt" class:grading={phase === 'grading'}>
+			<div class="prompt" class:grading={phase === 'grading'} class:scroll={isTimeMode} bind:this={promptEl}>
 				{#each promptChars as ch, i (i)}<span class={charClass(i)}>{ch}</span>{/each}
 			</div>
 			<div class="board">
@@ -231,8 +301,22 @@
 		color: var(--muted);
 		user-select: none;
 	}
+	.prompt.scroll {
+		max-height: 9.2rem;
+		overflow-y: hidden;
+	}
 	.prompt.grading {
 		opacity: 0.6;
+	}
+	.timer {
+		font-size: 2rem;
+		font-weight: 700;
+		color: var(--accent);
+		margin: 0.5rem 0;
+		font-variant-numeric: tabular-nums;
+	}
+	.timer.low {
+		color: var(--error);
 	}
 	.prompt .ok {
 		color: var(--correct);

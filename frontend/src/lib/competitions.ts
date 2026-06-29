@@ -4,8 +4,11 @@ import type {
 	Competition,
 	CompetitionInput,
 	CompetitionStatus,
+	FeedCompetition,
 	FingerprintReport,
-	FlaggedResponse
+	FlaggedResponse,
+	MyCompetition,
+	Visibility
 } from './types';
 
 type FetchLike = typeof fetch;
@@ -26,6 +29,19 @@ export const competitions = {
 
 	transition: (id: string, to: CompetitionStatus) =>
 		api.post<Competition>(`/api/competitions/${id}/transition`, { to }),
+
+	setVisibility: (id: string, visibility: Visibility) =>
+		api.post<Competition>(`/api/competitions/${id}/visibility`, { visibility }),
+
+	feed: (fetchFn?: FetchLike) =>
+		api
+			.get<{ competitions: FeedCompetition[] }>('/api/feed', fetchFn)
+			.then((r) => r.competitions),
+
+	mine: (fetchFn?: FetchLike) =>
+		api
+			.get<{ competitions: MyCompetition[] }>('/api/me/competitions', fetchFn)
+			.then((r) => r.competitions),
 
 	languages: (fetchFn?: FetchLike) =>
 		api.get<{ languages: string[] }>('/api/languages', fetchFn).then((r) => r.languages),

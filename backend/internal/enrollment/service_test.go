@@ -78,7 +78,7 @@ func (e *testEnv) openCompetition(t *testing.T, attempts, refundCap int) (sqlc.C
 		PromptLanguage: "english-1k", PromptLengthType: "words", PromptLengthValue: 50,
 		AccuracyFloor: 0.9, AbandonRefundCap: int32(refundCap),
 		TimingType: competition.TimingWindow, OpensAt: &opens, ClosesAt: &closes,
-		JoinCode: id.JoinCode(), Status: competition.StatusOpen,
+		JoinCode: id.JoinCode(), Status: competition.StatusOpen, Visibility: competition.VisibilityUnlisted,
 	})
 	if err != nil {
 		t.Fatalf("competition: %v", err)

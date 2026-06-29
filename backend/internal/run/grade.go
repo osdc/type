@@ -25,9 +25,20 @@ type GradeOutput struct {
 // GradeRun grades a completed run. envelopeOK reports whether every received
 // batch satisfied the arrival envelope (checked during streaming). A rejected
 // run still scores 0 but is graded so the credit can be burned.
-func GradeRun(prompt string, ks []anticheat.Keystroke, envelopeOK bool, accuracyFloor float64) GradeOutput {
+//
+// fixedDurationMs is > 0 for time-mode runs: the clock, not the prompt, ends the
+// run, so the run is graded over exactly that window. Keystrokes that land after
+// the window are dropped (the server owns the clock) and WPM is computed over the
+// fixed duration rather than the active typing span.
+func GradeRun(prompt string, ks []anticheat.Keystroke, envelopeOK bool, accuracyFloor float64, fixedDurationMs int64) GradeOutput {
+	var duration int64
+	if fixedDurationMs > 0 {
+		ks = clampKeystrokes(ks, fixedDurationMs)
+		duration = fixedDurationMs
+	} else {
+		duration = activeDuration(ks)
+	}
 	g := anticheat.Grade(prompt, ks)
-	duration := activeDuration(ks)
 
 	var out GradeOutput
 	out.Correct = g.Correct
@@ -66,6 +77,19 @@ func GradeRun(prompt string, ks []anticheat.Keystroke, envelopeOK bool, accuracy
 		}
 		out.AnticheatScore = b.Confidence
 		out.Score = sc.Score
+	}
+	return out
+}
+
+// clampKeystrokes returns only the keystrokes whose timestamp falls within the
+// fixed window [0, durationMs]. Used for time-mode grading so a client cannot
+// gain by typing past the clock.
+func clampKeystrokes(ks []anticheat.Keystroke, durationMs int64) []anticheat.Keystroke {
+	out := make([]anticheat.Keystroke, 0, len(ks))
+	for _, k := range ks {
+		if k.T <= durationMs {
+			out = append(out, k)
+		}
 	}
 	return out
 }

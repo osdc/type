@@ -103,7 +103,7 @@ func (h *harness) openIndividual(t *testing.T, words int) (string, string) {
 		MinAttemptsToQualify: 1, PromptLanguage: "english-1k", PromptLengthType: "words",
 		PromptLengthValue: int32(words), AccuracyFloor: 0.9, AbandonRefundCap: 2,
 		TimingType: competition.TimingWindow, OpensAt: &opens, ClosesAt: &closes,
-		JoinCode: id.JoinCode(), Status: competition.StatusOpen,
+		JoinCode: id.JoinCode(), Status: competition.StatusOpen, Visibility: competition.VisibilityUnlisted,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func (h *harness) openHeatComp(t *testing.T, words int) string {
 		MinAttemptsToQualify: 1, PromptLanguage: "english-1k", PromptLengthType: "words",
 		PromptLengthValue: int32(words), AccuracyFloor: 0.9, AbandonRefundCap: 2,
 		TimingType: competition.TimingWindow, OpensAt: &opens, ClosesAt: &closes,
-		JoinCode: id.JoinCode(), Status: competition.StatusOpen,
+		JoinCode: id.JoinCode(), Status: competition.StatusOpen, Visibility: competition.VisibilityUnlisted,
 	})
 	if err != nil {
 		t.Fatal(err)

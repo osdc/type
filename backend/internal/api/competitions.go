@@ -111,6 +111,63 @@ func (d Deps) handleDeleteCompetition(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleSetVisibility publishes or unlists a competition (organizer-only).
+func (d Deps) handleSetVisibility(w http.ResponseWriter, r *http.Request) {
+	player := auth.MustPlayer(r.Context())
+	org, err := d.Auth.OrganizerFor(r.Context(), player)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "could not resolve organizer")
+		return
+	}
+	var body struct {
+		Visibility string `json:"visibility"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	c, err := d.Competitions.SetVisibility(r.Context(), chi.URLParam(r, "id"), org.ID, body.Visibility)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, competition.ToDTO(c))
+}
+
+// requireOrganizer rejects callers who lack the organizer role or when organizer
+// features are globally disabled. Must run behind RequireAuth.
+func (d Deps) requireOrganizer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !d.Settings.OrganizersEnabled(r.Context()) {
+			writeError(w, http.StatusForbidden, "ORGANIZERS_DISABLED", "organizer features are disabled")
+			return
+		}
+		p := auth.MustPlayer(r.Context())
+		if !p.IsOrganizer {
+			writeError(w, http.StatusForbidden, "NOT_ORGANIZER", "you are not an organizer")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// handlePublicFeed returns the public competition discovery feed (no auth required).
+func (d Deps) handlePublicFeed(w http.ResponseWriter, r *http.Request) {
+	if !d.Settings.PublicFeedEnabled(r.Context()) {
+		writeJSON(w, http.StatusOK, map[string]any{"competitions": []competition.FeedDTO{}})
+		return
+	}
+	rows, err := d.Competitions.ListPublic(r.Context(), 100)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "feed failed")
+		return
+	}
+	out := make([]competition.FeedDTO, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, competition.ToFeedDTO(row))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"competitions": out})
+}
+
 // handleTransitionCompetition moves a competition along its lifecycle.
 func (d Deps) handleTransitionCompetition(w http.ResponseWriter, r *http.Request) {
 	player := auth.MustPlayer(r.Context())

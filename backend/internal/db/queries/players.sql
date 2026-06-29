@@ -13,6 +13,18 @@ SET login = EXCLUDED.login,
     avatar_url = EXCLUDED.avatar_url
 RETURNING *;
 
+-- name: ListPlayers :many
+SELECT * FROM players ORDER BY created_at DESC;
+
+-- name: SetPlayerDisplayName :one
+UPDATE players SET display_name = $2 WHERE id = $1 RETURNING *;
+
+-- name: SetPlayerOrganizer :one
+UPDATE players SET is_organizer = $2 WHERE id = $1 RETURNING *;
+
+-- name: SetPlayerBanned :one
+UPDATE players SET banned = $2 WHERE id = $1 RETURNING *;
+
 -- name: GetOrganizerByGitHubID :one
 SELECT * FROM organizers WHERE github_id = $1;
 

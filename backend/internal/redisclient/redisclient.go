@@ -34,6 +34,13 @@ func New(ctx context.Context, url string) (*redis.Client, error) {
 // SessionKey maps an opaque session token to a player id.
 func SessionKey(token string) string { return "sess:" + token }
 
+// PlayerSessionsKey holds the set of active session tokens for a player, so an
+// admin can force-logout every session a user holds.
+func PlayerSessionsKey(playerID string) string { return "player_sess:" + playerID }
+
+// AdminSessionKey marks an opaque admin session token as valid.
+func AdminSessionKey(token string) string { return "admin_sess:" + token }
+
 // EnrollKey holds the per-enrollment credit ledger hash.
 func EnrollKey(compID, playerID string) string {
 	return fmt.Sprintf("enroll:%s:%s", compID, playerID)

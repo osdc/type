@@ -76,7 +76,11 @@ func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) 
 	}
 	defer ws.Close(websocket.StatusInternalError, "closing")
 
-	ctx := r.Context()
+	// The run lives as long as the socket, not the HTTP request. Deriving from
+	// Background (with our own cancel on return) keeps a long run from being killed
+	// by any request-scoped deadline.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	c := newConn(ws)
 	go c.writeLoop(ctx)
 
@@ -130,7 +134,7 @@ func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) 
 			sess = s
 			c.send(RaceMessage{
 				Type: MsgRace, RaceID: s.raceID, Prompt: s.promptText,
-				StartsAt: s.startMs, Mode: s.comp.Mode,
+				StartsAt: s.startMs, DurationMs: raceDurationMs(s.comp), Mode: s.comp.Mode,
 			}, true)
 
 		case MsgKeys:
@@ -217,8 +221,13 @@ func (e *Engine) ingest(s *session, msg ClientMessage) {
 }
 
 // finish grades, commits, stores the audit stream, and returns the result.
-func (e *Engine) finish(ctx context.Context, player Player, s *session) ResultMessage {
-	g := GradeRun(s.promptText, s.ks, s.envelopeOK, s.comp.AccuracyFloor)
+func (e *Engine) finish(_ context.Context, player Player, s *session) ResultMessage {
+	g := GradeRun(s.promptText, s.ks, s.envelopeOK, s.comp.AccuracyFloor, raceDurationMs(s.comp))
+
+	// Persist on a detached, bounded context so a client disconnect immediately after
+	// "done" cannot abort the commit (which would burn the credit but lose the grade).
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 
 	promptID := s.promptID
 	verdict := g.Verdict
@@ -288,6 +297,15 @@ var (
 )
 
 func nowMs() int64 { return time.Now().UnixMilli() }
+
+// raceDurationMs returns the fixed run length in milliseconds for time-mode
+// competitions, or 0 for fixed-words mode (which ends when the prompt is typed).
+func raceDurationMs(comp sqlc.Competition) int64 {
+	if comp.PromptLengthType == competition.LengthTime {
+		return int64(comp.PromptLengthValue) * 1000
+	}
+	return 0
+}
 
 // ErrResult builds a result message representing a server-side failure.
 func ErrResult(raceID, code string) ResultMessage {

@@ -19,18 +19,21 @@ import (
 	"github.com/codelif/type/internal/leaderboard"
 	"github.com/codelif/type/internal/review"
 	"github.com/codelif/type/internal/run"
+	"github.com/codelif/type/internal/settings"
 )
 
 // Deps carries the shared dependencies handlers need.
 type Deps struct {
 	Cfg          *config.Config
 	Auth         *auth.Service
+	Sessions     *auth.Sessions
 	GitHub       *auth.GitHubAuth
 	Competitions *competition.Service
 	Enroll       *enrollment.Service
 	Run          *run.Engine
 	Leaderboard  *leaderboard.Service
 	Review       *review.Service
+	Settings     *settings.Service
 	Queries      *sqlc.Queries
 }
 
@@ -41,7 +44,9 @@ func NewRouter(d Deps) http.Handler {
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(30 * time.Second))
+	// NOTE: middleware.Timeout is intentionally NOT applied globally. It cancels the
+	// request context, which would kill long-lived WebSocket runs (the /ws gateway)
+	// the moment a run outlives the timeout. It is applied only to the REST /api group.
 
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{d.Cfg.FrontendURL},
@@ -70,21 +75,34 @@ func NewRouter(d Deps) http.Handler {
 	}
 
 	r.Route("/api", func(r chi.Router) {
+		// REST endpoints are short-lived; cap them. (The WebSocket /ws route below is
+		// deliberately outside this group so it is not force-cancelled mid-run.)
+		r.Use(middleware.Timeout(30 * time.Second))
+
+		// Super-admin panel (env-credentialed). Only mounted when a password is set.
+		if d.Cfg.AdminConfigured() {
+			d.mountAdmin(r)
+		}
+
 		r.Get("/me", d.handleMe)
 		r.Get("/languages", d.handleListLanguages)
+		r.Get("/feed", d.handlePublicFeed)
 
 		// Authenticated routes.
 		r.Group(func(r chi.Router) {
 			r.Use(d.Auth.RequireAuth)
 
-			// Organizer-only competition management.
+			// Organizer-only competition management. Gated on the global organizer
+			// toggle AND the caller's admin-granted organizer role.
 			r.Route("/competitions", func(r chi.Router) {
+				r.Use(d.requireOrganizer)
 				r.Post("/", d.handleCreateCompetition)
 				r.Get("/", d.handleListCompetitions)
 				r.Get("/{id}", d.handleGetCompetition)
 				r.Patch("/{id}", d.handleUpdateCompetition)
 				r.Delete("/{id}", d.handleDeleteCompetition)
 				r.Post("/{id}/transition", d.handleTransitionCompetition)
+				r.Post("/{id}/visibility", d.handleSetVisibility)
 
 				// Anti-cheat review (organizer).
 				r.Get("/{id}/flagged", d.handleListFlagged)
@@ -93,7 +111,8 @@ func NewRouter(d Deps) http.Handler {
 				r.Post("/{id}/attempts/{attemptId}/review", d.handleReviewAttempt)
 			})
 
-			// Player: join-code view + enroll.
+			// Player: my competitions + join-code view + enroll.
+			r.Get("/me/competitions", d.handleMyCompetitions)
 			r.Get("/c/{code}", d.handleGetCompetitionByCode)
 			r.Post("/c/{code}/enroll", d.handleEnroll)
 			r.Get("/c/{code}/leaderboard", d.handleLeaderboard)
@@ -110,10 +129,20 @@ func NewRouter(d Deps) http.Handler {
 }
 
 // handleMe returns the authenticated player, or 200 with authenticated=false.
+// It also surfaces global flags the frontend uses to gate UI (organizer console,
+// public feed).
 func (d Deps) handleMe(w http.ResponseWriter, r *http.Request) {
-	p, ok := auth.PlayerFrom(r.Context())
+	ctx := r.Context()
+	organizersEnabled := d.Settings.OrganizersEnabled(ctx)
+	publicFeedEnabled := d.Settings.PublicFeedEnabled(ctx)
+
+	p, ok := auth.PlayerFrom(ctx)
 	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"authenticated": false})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"authenticated":     false,
+			"organizersEnabled": organizersEnabled,
+			"publicFeedEnabled": publicFeedEnabled,
+		})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -123,7 +152,10 @@ func (d Deps) handleMe(w http.ResponseWriter, r *http.Request) {
 			"login":       p.Login,
 			"displayName": p.DisplayName,
 			"avatarUrl":   p.AvatarUrl,
+			"isOrganizer": p.IsOrganizer,
 		},
+		"organizersEnabled": organizersEnabled,
+		"publicFeedEnabled": publicFeedEnabled,
 	})
 }
 

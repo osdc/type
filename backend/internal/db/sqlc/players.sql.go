@@ -42,7 +42,7 @@ func (q *Queries) GetOrganizerByGitHubID(ctx context.Context, githubID int64) (O
 }
 
 const getPlayer = `-- name: GetPlayer :one
-SELECT id, github_id, login, display_name, avatar_url, created_at FROM players WHERE id = $1
+SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned FROM players WHERE id = $1
 `
 
 func (q *Queries) GetPlayer(ctx context.Context, id string) (Player, error) {
@@ -55,12 +55,14 @@ func (q *Queries) GetPlayer(ctx context.Context, id string) (Player, error) {
 		&i.DisplayName,
 		&i.AvatarUrl,
 		&i.CreatedAt,
+		&i.IsOrganizer,
+		&i.Banned,
 	)
 	return i, err
 }
 
 const getPlayerByGitHubID = `-- name: GetPlayerByGitHubID :one
-SELECT id, github_id, login, display_name, avatar_url, created_at FROM players WHERE github_id = $1
+SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned FROM players WHERE github_id = $1
 `
 
 func (q *Queries) GetPlayerByGitHubID(ctx context.Context, githubID int64) (Player, error) {
@@ -73,6 +75,116 @@ func (q *Queries) GetPlayerByGitHubID(ctx context.Context, githubID int64) (Play
 		&i.DisplayName,
 		&i.AvatarUrl,
 		&i.CreatedAt,
+		&i.IsOrganizer,
+		&i.Banned,
+	)
+	return i, err
+}
+
+const listPlayers = `-- name: ListPlayers :many
+SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned FROM players ORDER BY created_at DESC
+`
+
+func (q *Queries) ListPlayers(ctx context.Context) ([]Player, error) {
+	rows, err := q.db.Query(ctx, listPlayers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Player{}
+	for rows.Next() {
+		var i Player
+		if err := rows.Scan(
+			&i.ID,
+			&i.GithubID,
+			&i.Login,
+			&i.DisplayName,
+			&i.AvatarUrl,
+			&i.CreatedAt,
+			&i.IsOrganizer,
+			&i.Banned,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setPlayerBanned = `-- name: SetPlayerBanned :one
+UPDATE players SET banned = $2 WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned
+`
+
+type SetPlayerBannedParams struct {
+	ID     string `json:"id"`
+	Banned bool   `json:"banned"`
+}
+
+func (q *Queries) SetPlayerBanned(ctx context.Context, arg SetPlayerBannedParams) (Player, error) {
+	row := q.db.QueryRow(ctx, setPlayerBanned, arg.ID, arg.Banned)
+	var i Player
+	err := row.Scan(
+		&i.ID,
+		&i.GithubID,
+		&i.Login,
+		&i.DisplayName,
+		&i.AvatarUrl,
+		&i.CreatedAt,
+		&i.IsOrganizer,
+		&i.Banned,
+	)
+	return i, err
+}
+
+const setPlayerDisplayName = `-- name: SetPlayerDisplayName :one
+UPDATE players SET display_name = $2 WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned
+`
+
+type SetPlayerDisplayNameParams struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
+func (q *Queries) SetPlayerDisplayName(ctx context.Context, arg SetPlayerDisplayNameParams) (Player, error) {
+	row := q.db.QueryRow(ctx, setPlayerDisplayName, arg.ID, arg.DisplayName)
+	var i Player
+	err := row.Scan(
+		&i.ID,
+		&i.GithubID,
+		&i.Login,
+		&i.DisplayName,
+		&i.AvatarUrl,
+		&i.CreatedAt,
+		&i.IsOrganizer,
+		&i.Banned,
+	)
+	return i, err
+}
+
+const setPlayerOrganizer = `-- name: SetPlayerOrganizer :one
+UPDATE players SET is_organizer = $2 WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned
+`
+
+type SetPlayerOrganizerParams struct {
+	ID          string `json:"id"`
+	IsOrganizer bool   `json:"is_organizer"`
+}
+
+func (q *Queries) SetPlayerOrganizer(ctx context.Context, arg SetPlayerOrganizerParams) (Player, error) {
+	row := q.db.QueryRow(ctx, setPlayerOrganizer, arg.ID, arg.IsOrganizer)
+	var i Player
+	err := row.Scan(
+		&i.ID,
+		&i.GithubID,
+		&i.Login,
+		&i.DisplayName,
+		&i.AvatarUrl,
+		&i.CreatedAt,
+		&i.IsOrganizer,
+		&i.Banned,
 	)
 	return i, err
 }
@@ -110,7 +222,7 @@ ON CONFLICT (github_id) DO UPDATE
 SET login = EXCLUDED.login,
     display_name = EXCLUDED.display_name,
     avatar_url = EXCLUDED.avatar_url
-RETURNING id, github_id, login, display_name, avatar_url, created_at
+RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned
 `
 
 type UpsertPlayerParams struct {
@@ -137,6 +249,8 @@ func (q *Queries) UpsertPlayer(ctx context.Context, arg UpsertPlayerParams) (Pla
 		&i.DisplayName,
 		&i.AvatarUrl,
 		&i.CreatedAt,
+		&i.IsOrganizer,
+		&i.Banned,
 	)
 	return i, err
 }

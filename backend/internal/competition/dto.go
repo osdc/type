@@ -22,6 +22,7 @@ type DTO struct {
 	Timing               Timing       `json:"timing"`
 	JoinCode             string       `json:"joinCode"`
 	Status               string       `json:"status"`
+	Visibility           string       `json:"visibility"`
 	CreatedAt            time.Time    `json:"createdAt"`
 }
 
@@ -51,8 +52,38 @@ func ToDTO(c sqlc.Competition) DTO {
 			OpensAt:    c.OpensAt,
 			ClosesAt:   c.ClosesAt,
 		},
-		JoinCode:  c.JoinCode,
-		Status:    c.Status,
-		CreatedAt: c.CreatedAt,
+		JoinCode:   c.JoinCode,
+		Status:     c.Status,
+		Visibility: c.Visibility,
+		CreatedAt:  c.CreatedAt,
+	}
+}
+
+// FeedDTO is a public-feed entry: a competition plus discovery metadata, without
+// organizer-only internals.
+type FeedDTO struct {
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	Mode          string    `json:"mode"`
+	Scoring       string    `json:"scoring"`
+	Status        string    `json:"status"`
+	JoinCode      string    `json:"joinCode"`
+	OrganizerName string    `json:"organizerName"`
+	PlayerCount   int       `json:"playerCount"`
+	CreatedAt     time.Time `json:"createdAt"`
+}
+
+// ToFeedDTO converts a public-feed row to its JSON representation.
+func ToFeedDTO(r sqlc.ListPublicCompetitionsRow) FeedDTO {
+	return FeedDTO{
+		ID:            r.ID,
+		Name:          r.Name,
+		Mode:          r.Mode,
+		Scoring:       r.Scoring,
+		Status:        r.Status,
+		JoinCode:      r.JoinCode,
+		OrganizerName: r.OrganizerName,
+		PlayerCount:   int(r.PlayerCount),
+		CreatedAt:     r.CreatedAt,
 	}
 }

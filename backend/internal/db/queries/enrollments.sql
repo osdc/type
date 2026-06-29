@@ -52,6 +52,14 @@ SET agg_score = $2,
     END
 WHERE id = $1;
 
+-- name: ListPlayerCompetitions :many
+-- Competitions the player has enrolled in, with their credit ledger, newest first.
+SELECT sqlc.embed(c), e.credits_total, e.credits_used, e.credits_reserved
+FROM enrollments e
+JOIN competitions c ON c.id = e.competition_id
+WHERE e.player_id = $1
+ORDER BY e.created_at DESC;
+
 -- name: ListLeaderboard :many
 -- Qualified entries, ordered by aggregate score, then accuracy, then the earliest
 -- qualifying time (§5 tie-break).

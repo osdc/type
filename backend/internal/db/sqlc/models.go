@@ -48,6 +48,7 @@ type Competition struct {
 	JoinCode             string     `json:"join_code"`
 	Status               string     `json:"status"`
 	CreatedAt            time.Time  `json:"created_at"`
+	Visibility           string     `json:"visibility"`
 }
 
 type Enrollment struct {
@@ -89,6 +90,8 @@ type Player struct {
 	DisplayName string    `json:"display_name"`
 	AvatarUrl   string    `json:"avatar_url"`
 	CreatedAt   time.Time `json:"created_at"`
+	IsOrganizer bool      `json:"is_organizer"`
+	Banned      bool      `json:"banned"`
 }
 
 type Prompt struct {
@@ -104,4 +107,9 @@ type RunsAudit struct {
 	KeystrokesBlob []byte    `json:"keystrokes_blob"`
 	ArrivalsBlob   []byte    `json:"arrivals_blob"`
 	CreatedAt      time.Time `json:"created_at"`
+}
+
+type ServerSetting struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
 }

@@ -53,6 +53,8 @@ export const api = {
 	get: <T>(path: string, fetchFn?: FetchLike) => request<T>('GET', path, undefined, fetchFn),
 	post: <T>(path: string, body?: unknown, fetchFn?: FetchLike) =>
 		request<T>('POST', path, body, fetchFn),
+	put: <T>(path: string, body?: unknown, fetchFn?: FetchLike) =>
+		request<T>('PUT', path, body, fetchFn),
 	patch: <T>(path: string, body?: unknown, fetchFn?: FetchLike) =>
 		request<T>('PATCH', path, body, fetchFn),
 	del: <T>(path: string, fetchFn?: FetchLike) => request<T>('DELETE', path, undefined, fetchFn)

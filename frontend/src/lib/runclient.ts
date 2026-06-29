@@ -6,6 +6,8 @@ export interface RaceInfo {
 	raceId: string;
 	prompt: string;
 	startsAt: number;
+	/** Fixed run length in ms for time mode; 0 for fixed-words mode. */
+	durationMs: number;
 	mode: string;
 }
 

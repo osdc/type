@@ -1,4 +1,6 @@
 <script lang="ts">
+	import StatusBadge from '$lib/components/StatusBadge.svelte';
+
 	let { data } = $props();
 </script>
 
@@ -16,6 +18,7 @@
 				<th>Name</th>
 				<th>Mode</th>
 				<th>Status</th>
+				<th>Visibility</th>
 				<th>Join code</th>
 				<th></th>
 			</tr>
@@ -25,7 +28,8 @@
 				<tr>
 					<td>{c.name}</td>
 					<td>{c.mode}</td>
-					<td><span class="status status-{c.status}">{c.status}</span></td>
+					<td><StatusBadge value={c.status} /></td>
+					<td><StatusBadge value={c.visibility} /></td>
 					<td><code>{c.joinCode}</code></td>
 					<td><a href="/organizer/{c.id}">Manage →</a></td>
 				</tr>
@@ -54,18 +58,5 @@
 	th {
 		color: var(--muted);
 		font-weight: 500;
-	}
-	.status {
-		text-transform: capitalize;
-		font-size: 0.85rem;
-	}
-	.status-open {
-		color: var(--correct);
-	}
-	.status-draft {
-		color: var(--muted);
-	}
-	.status-finalized {
-		color: var(--accent);
 	}
 </style>
