@@ -8,6 +8,15 @@ import (
 	"time"
 )
 
+type AdminAuditLog struct {
+	ID         string    `json:"id"`
+	Action     string    `json:"action"`
+	TargetType string    `json:"target_type"`
+	TargetID   string    `json:"target_id"`
+	Detail     string    `json:"detail"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
 type Attempt struct {
 	ID             string     `json:"id"`
 	EnrollmentID   string     `json:"enrollment_id"`
@@ -84,14 +93,18 @@ type Organizer struct {
 }
 
 type Player struct {
-	ID          string    `json:"id"`
-	GithubID    int64     `json:"github_id"`
-	Login       string    `json:"login"`
-	DisplayName string    `json:"display_name"`
-	AvatarUrl   string    `json:"avatar_url"`
-	CreatedAt   time.Time `json:"created_at"`
-	IsOrganizer bool      `json:"is_organizer"`
-	Banned      bool      `json:"banned"`
+	ID              string    `json:"id"`
+	GithubID        int64     `json:"github_id"`
+	Login           string    `json:"login"`
+	DisplayName     string    `json:"display_name"`
+	AvatarUrl       string    `json:"avatar_url"`
+	CreatedAt       time.Time `json:"created_at"`
+	IsOrganizer     bool      `json:"is_organizer"`
+	Banned          bool      `json:"banned"`
+	Username        string    `json:"username"`
+	GithubAvatarUrl string    `json:"github_avatar_url"`
+	HasCustomAvatar bool      `json:"has_custom_avatar"`
+	BannedReason    string    `json:"banned_reason"`
 }
 
 type Prompt struct {

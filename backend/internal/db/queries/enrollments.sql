@@ -63,7 +63,7 @@ ORDER BY e.created_at DESC;
 -- name: ListLeaderboard :many
 -- Qualified entries, ordered by aggregate score, then accuracy, then the earliest
 -- qualifying time (§5 tie-break).
-SELECT e.id, e.player_id, p.display_name, p.avatar_url,
+SELECT e.id, e.player_id, p.display_name, p.username, p.avatar_url,
        e.agg_score, e.agg_accuracy, e.credits_used, e.qualified_at
 FROM enrollments e
 JOIN players p ON p.id = e.player_id

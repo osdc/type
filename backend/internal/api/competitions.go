@@ -133,17 +133,14 @@ func (d Deps) handleSetVisibility(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, competition.ToDTO(c))
 }
 
-// requireOrganizer rejects callers who lack the organizer role or when organizer
-// features are globally disabled. Must run behind RequireAuth.
-func (d Deps) requireOrganizer(next http.Handler) http.Handler {
+// requireHost gates competition hosting. By default the platform is open and any
+// authenticated user may host. When the super-admin locks hosting, only
+// admin-granted organizers are allowed through. Must run behind RequireAuth.
+func (d Deps) requireHost(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !d.Settings.OrganizersEnabled(r.Context()) {
-			writeError(w, http.StatusForbidden, "ORGANIZERS_DISABLED", "organizer features are disabled")
-			return
-		}
 		p := auth.MustPlayer(r.Context())
-		if !p.IsOrganizer {
-			writeError(w, http.StatusForbidden, "NOT_ORGANIZER", "you are not an organizer")
+		if d.Settings.HostingLocked(r.Context()) && !p.IsOrganizer {
+			writeError(w, http.StatusForbidden, "HOSTING_LOCKED", "hosting is restricted to approved organizers")
 			return
 		}
 		next.ServeHTTP(w, r)

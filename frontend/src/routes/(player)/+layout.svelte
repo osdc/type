@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { logout } from '$lib/session';
+	import UserMenu from '$lib/components/UserMenu.svelte';
 
 	let { children, data } = $props();
 
@@ -28,16 +28,10 @@
 	</div>
 	<nav class="right">
 		{#if data.player}
-			{#if data.canOrganize}
-				<a class="btn" href="/organizer">Organizer console →</a>
+			{#if data.canHost}
+				<a class="btn" href="/organizer">Host →</a>
 			{/if}
-			<span class="user">
-				{#if data.player.avatarUrl}
-					<img src={data.player.avatarUrl} alt="" width="24" height="24" />
-				{/if}
-				{data.player.displayName}
-			</span>
-			<button onclick={logout}>Log out</button>
+			<UserMenu player={data.player} canHost={data.canHost} />
 		{:else}
 			<a class="btn primary" href="/auth/github/login">Sign in with GitHub</a>
 		{/if}

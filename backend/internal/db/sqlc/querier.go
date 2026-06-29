@@ -9,8 +9,23 @@ import (
 )
 
 type Querier interface {
+	// Force-delete by a super-admin, regardless of status or ownership.
+	AdminDeleteCompetition(ctx context.Context, id string) error
+	// Cross-organizer competition list for the admin console, with owner + counts.
+	AdminListCompetitions(ctx context.Context, arg AdminListCompetitionsParams) ([]AdminListCompetitionsRow, error)
 	CommitAttempt(ctx context.Context, arg CommitAttemptParams) (Attempt, error)
 	CommitCredit(ctx context.Context, id string) (Enrollment, error)
+	CountAttempts(ctx context.Context) (int64, error)
+	CountBannedPlayers(ctx context.Context) (int64, error)
+	CountCompetitionsByStatus(ctx context.Context) ([]CountCompetitionsByStatusRow, error)
+	// Competitions a player has hosted, resolved through their organizer identity.
+	CountCompetitionsHostedByGitHubID(ctx context.Context, githubID int64) (int64, error)
+	CountEnrollmentsByPlayer(ctx context.Context, playerID string) (int64, error)
+	CountOrganizerPlayers(ctx context.Context) (int64, error)
+	CountPlayers(ctx context.Context) (int64, error)
+	CountPublicCompetitionsHostedByGitHubID(ctx context.Context, githubID int64) (int64, error)
+	// New players in the last 7 days.
+	CountRecentSignups(ctx context.Context) (int64, error)
 	CreateCompetition(ctx context.Context, arg CreateCompetitionParams) (Competition, error)
 	CreateHeat(ctx context.Context, arg CreateHeatParams) (Heat, error)
 	CreatePrompt(ctx context.Context, arg CreatePromptParams) (Prompt, error)
@@ -23,6 +38,7 @@ type Querier interface {
 	GetAttemptByIdempotency(ctx context.Context, arg GetAttemptByIdempotencyParams) (Attempt, error)
 	GetCompetition(ctx context.Context, id string) (Competition, error)
 	GetCompetitionByJoinCode(ctx context.Context, joinCode string) (Competition, error)
+	GetCompetitionWithOwner(ctx context.Context, id string) (GetCompetitionWithOwnerRow, error)
 	GetEnrollment(ctx context.Context, id string) (Enrollment, error)
 	GetEnrollmentByPlayer(ctx context.Context, arg GetEnrollmentByPlayerParams) (Enrollment, error)
 	// credits_total is set on insert; on conflict the existing row is returned
@@ -32,11 +48,14 @@ type Querier interface {
 	GetOrganizerByGitHubID(ctx context.Context, githubID int64) (Organizer, error)
 	GetPlayer(ctx context.Context, id string) (Player, error)
 	GetPlayerByGitHubID(ctx context.Context, githubID int64) (Player, error)
+	GetPlayerByUsername(ctx context.Context, username string) (Player, error)
 	GetPrompt(ctx context.Context, id string) (Prompt, error)
 	GetRunAudit(ctx context.Context, attemptID string) (RunsAudit, error)
 	GetSetting(ctx context.Context, key string) (string, error)
+	InsertAdminAudit(ctx context.Context, arg InsertAdminAuditParams) error
 	// Idempotent on (enrollment_id, idempotency_key): a replay returns no row.
 	InsertReservedAttempt(ctx context.Context, arg InsertReservedAttemptParams) (Attempt, error)
+	ListAdminAudit(ctx context.Context, arg ListAdminAuditParams) ([]AdminAuditLog, error)
 	ListCommittedAttempts(ctx context.Context, enrollmentID string) ([]Attempt, error)
 	ListCompetitionsByOrganizer(ctx context.Context, organizerID string) ([]Competition, error)
 	ListEnrollmentsWithExcessAbandons(ctx context.Context, competitionID string) ([]ListEnrollmentsWithExcessAbandonsRow, error)
@@ -52,24 +71,31 @@ type Querier interface {
 	ListPlayers(ctx context.Context) ([]Player, error)
 	// The public discovery feed: published competitions players can find without a code.
 	ListPublicCompetitions(ctx context.Context, limit int32) ([]ListPublicCompetitionsRow, error)
+	// Public competitions hosted by a player, for their profile page.
+	ListPublicCompetitionsByGitHubID(ctx context.Context, githubID int64) ([]ListPublicCompetitionsByGitHubIDRow, error)
 	// Draft/scheduled competitions whose start time has arrived.
 	ListScheduledToOpen(ctx context.Context) ([]Competition, error)
 	ListSettings(ctx context.Context) ([]ServerSetting, error)
 	RefundCredit(ctx context.Context, id string) (Enrollment, error)
 	// Atomic capacity check + reservation. Returns no row if at capacity.
 	ReserveCredit(ctx context.Context, id string) (Enrollment, error)
+	ResetPlayerAvatar(ctx context.Context, id string) (Player, error)
 	// Organizer review outcome: set the final verdict, adjusted score, and clear the
 	// hold.
 	ReviewAttempt(ctx context.Context, arg ReviewAttemptParams) (Attempt, error)
+	// Admin user list with optional text search and organizer/banned filters.
+	SearchPlayers(ctx context.Context, arg SearchPlayersParams) ([]Player, error)
 	SetAttemptHeat(ctx context.Context, arg SetAttemptHeatParams) error
 	SetAttemptHeld(ctx context.Context, arg SetAttemptHeldParams) error
 	SetAttemptPrompt(ctx context.Context, arg SetAttemptPromptParams) error
 	// Visibility can be toggled at any point in the lifecycle (unlike config edits).
 	SetCompetitionVisibility(ctx context.Context, arg SetCompetitionVisibilityParams) (Competition, error)
 	SetHeatStatus(ctx context.Context, arg SetHeatStatusParams) error
+	SetPlayerAvatar(ctx context.Context, arg SetPlayerAvatarParams) (Player, error)
 	SetPlayerBanned(ctx context.Context, arg SetPlayerBannedParams) (Player, error)
 	SetPlayerDisplayName(ctx context.Context, arg SetPlayerDisplayNameParams) (Player, error)
 	SetPlayerOrganizer(ctx context.Context, arg SetPlayerOrganizerParams) (Player, error)
+	SetPlayerUsername(ctx context.Context, arg SetPlayerUsernameParams) (Player, error)
 	StartHeat(ctx context.Context, id string) error
 	// Only allowed while in draft (enforced in the service layer and the WHERE clause).
 	UpdateCompetitionConfig(ctx context.Context, arg UpdateCompetitionConfigParams) (Competition, error)
@@ -77,6 +103,9 @@ type Querier interface {
 	// Sets the aggregate and stamps qualified_at the first time the player qualifies.
 	UpdateEnrollmentAggregate(ctx context.Context, arg UpdateEnrollmentAggregateParams) error
 	UpsertOrganizer(ctx context.Context, arg UpsertOrganizerParams) (Organizer, error)
+	// On first login, seed username from the lower-cased GitHub login and mirror the
+	// GitHub avatar. On subsequent logins, keep the GitHub avatar mirror current but
+	// never clobber a user-chosen username or a custom-uploaded avatar.
 	UpsertPlayer(ctx context.Context, arg UpsertPlayerParams) (Player, error)
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
 }

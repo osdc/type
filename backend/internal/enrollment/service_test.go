@@ -2,6 +2,7 @@ package enrollment
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func (e *testEnv) openCompetition(t *testing.T, attempts, refundCap int) (sqlc.C
 		t.Fatalf("organizer: %v", err)
 	}
 	player, err := e.q.UpsertPlayer(ctx, sqlc.UpsertPlayerParams{
-		ID: id.New(id.Player), GithubID: gh + 1, Login: "p", DisplayName: "P",
+		ID: id.New(id.Player), GithubID: gh + 1, Login: fmt.Sprintf("p%d", gh+1), DisplayName: "P",
 	})
 	if err != nil {
 		t.Fatalf("player: %v", err)

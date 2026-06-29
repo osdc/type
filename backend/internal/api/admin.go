@@ -1,13 +1,18 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/codelif/type/internal/auth"
 	"github.com/codelif/type/internal/db/sqlc"
+	"github.com/codelif/type/internal/id"
 	"github.com/codelif/type/internal/settings"
 )
 
@@ -22,11 +27,19 @@ func (d Deps) mountAdmin(r chi.Router) {
 
 		r.Group(func(r chi.Router) {
 			r.Use(d.requireAdmin)
+			r.Get("/stats", d.handleAdminStats)
 			r.Get("/settings", d.handleAdminGetSettings)
 			r.Put("/settings", d.handleAdminUpdateSettings)
 			r.Get("/users", d.handleAdminListUsers)
+			r.Get("/users/{id}", d.handleAdminGetUser)
 			r.Patch("/users/{id}", d.handleAdminUpdateUser)
 			r.Post("/users/{id}/reset-sessions", d.handleAdminResetSessions)
+			r.Get("/competitions", d.handleAdminListCompetitions)
+			r.Get("/competitions/{id}", d.handleAdminGetCompetition)
+			r.Post("/competitions/{id}/transition", d.handleAdminTransitionCompetition)
+			r.Post("/competitions/{id}/visibility", d.handleAdminSetVisibility)
+			r.Delete("/competitions/{id}", d.handleAdminDeleteCompetition)
+			r.Get("/audit", d.handleAdminListAudit)
 		})
 	})
 }
@@ -98,7 +111,7 @@ func (d Deps) handleAdminGetSettings(w http.ResponseWriter, r *http.Request) {
 // handleAdminUpdateSettings applies a partial update of the global settings.
 func (d Deps) handleAdminUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		OrganizersEnabled *bool `json:"organizers_enabled"`
+		HostingLocked     *bool `json:"hosting_locked"`
 		PublicFeedEnabled *bool `json:"public_feed_enabled"`
 		LoginEnabled      *bool `json:"login_enabled"`
 	}
@@ -110,7 +123,7 @@ func (d Deps) handleAdminUpdateSettings(w http.ResponseWriter, r *http.Request) 
 		key string
 		val *bool
 	}{
-		{settings.KeyOrganizersEnabled, body.OrganizersEnabled},
+		{settings.KeyHostingLocked, body.HostingLocked},
 		{settings.KeyPublicFeedEnabled, body.PublicFeedEnabled},
 		{settings.KeyLoginEnabled, body.LoginEnabled},
 	}
@@ -122,36 +135,54 @@ func (d Deps) handleAdminUpdateSettings(w http.ResponseWriter, r *http.Request) 
 			writeError(w, http.StatusInternalServerError, "INTERNAL", "could not save settings")
 			return
 		}
+		d.audit(ctx, "settings.update", "setting", u.key, strconv.FormatBool(*u.val))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": d.Settings.All(ctx)})
 }
 
 // adminUser is the admin-facing view of a player.
 type adminUser struct {
-	ID          string `json:"id"`
-	Login       string `json:"login"`
-	DisplayName string `json:"displayName"`
-	AvatarURL   string `json:"avatarUrl"`
-	IsOrganizer bool   `json:"isOrganizer"`
-	Banned      bool   `json:"banned"`
-	CreatedAt   string `json:"createdAt"`
+	ID           string `json:"id"`
+	Login        string `json:"login"`
+	Username     string `json:"username"`
+	DisplayName  string `json:"displayName"`
+	AvatarURL    string `json:"avatarUrl"`
+	IsOrganizer  bool   `json:"isOrganizer"`
+	Banned       bool   `json:"banned"`
+	BannedReason string `json:"bannedReason"`
+	CreatedAt    string `json:"createdAt"`
 }
 
 func toAdminUser(p sqlc.Player) adminUser {
 	return adminUser{
-		ID:          p.ID,
-		Login:       p.Login,
-		DisplayName: p.DisplayName,
-		AvatarURL:   p.AvatarUrl,
-		IsOrganizer: p.IsOrganizer,
-		Banned:      p.Banned,
-		CreatedAt:   p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		ID:           p.ID,
+		Login:        p.Login,
+		Username:     p.Username,
+		DisplayName:  p.DisplayName,
+		AvatarURL:    p.AvatarUrl,
+		IsOrganizer:  p.IsOrganizer,
+		Banned:       p.Banned,
+		BannedReason: p.BannedReason,
+		CreatedAt:    p.CreatedAt.Format(time.RFC3339),
 	}
 }
 
-// handleAdminListUsers lists all players for moderation.
+// handleAdminListUsers lists players for moderation with optional search/filter
+// and pagination (?q=, ?filter=organizers|banned, ?limit=, ?offset=).
 func (d Deps) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
-	players, err := d.Queries.ListPlayers(r.Context())
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	var qp *string
+	if q != "" {
+		qp = &q
+	}
+	filter := r.URL.Query().Get("filter")
+	players, err := d.Queries.SearchPlayers(r.Context(), sqlc.SearchPlayersParams{
+		Q:              qp,
+		OrganizersOnly: filter == "organizers",
+		BannedOnly:     filter == "banned",
+		Lim:            int32(queryInt(r, "limit", 100, 500)),
+		Off:            int32(queryInt(r, "offset", 0, 1<<30)),
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL", "could not list users")
 		return
@@ -163,14 +194,34 @@ func (d Deps) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"users": out})
 }
 
-// handleAdminUpdateUser applies a partial update: rename, organizer role, or ban.
-// Banning a user also revokes their active sessions so the lockout is immediate.
+// handleAdminGetUser returns a single user with activity stats.
+func (d Deps) handleAdminGetUser(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p, err := d.Queries.GetPlayer(ctx, chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "user not found")
+		return
+	}
+	hosted, _ := d.Queries.CountCompetitionsHostedByGitHubID(ctx, p.GithubID)
+	played, _ := d.Queries.CountEnrollmentsByPlayer(ctx, p.ID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":             toAdminUser(p),
+		"competitionsHost": hosted,
+		"competitionsPlay": played,
+	})
+}
+
+// handleAdminUpdateUser applies a partial update: rename, username, organizer
+// role, or ban (with reason). Banning revokes active sessions immediately.
 func (d Deps) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var body struct {
-		DisplayName *string `json:"displayName"`
-		IsOrganizer *bool   `json:"isOrganizer"`
-		Banned      *bool   `json:"banned"`
+		DisplayName  *string `json:"displayName"`
+		Username     *string `json:"username"`
+		IsOrganizer  *bool   `json:"isOrganizer"`
+		Banned       *bool   `json:"banned"`
+		BannedReason *string `json:"bannedReason"`
+		ResetAvatar  *bool   `json:"resetAvatar"`
 	}
 	if !decodeJSON(w, r, &body) {
 		return
@@ -178,7 +229,7 @@ func (d Deps) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	if body.DisplayName != nil {
-		name := *body.DisplayName
+		name := strings.TrimSpace(*body.DisplayName)
 		if len(name) == 0 || len(name) > 120 {
 			writeError(w, http.StatusBadRequest, "VALIDATION", "displayName must be 1-120 characters")
 			return
@@ -187,21 +238,51 @@ func (d Deps) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "INTERNAL", "could not rename user")
 			return
 		}
+		d.audit(ctx, "user.rename", "player", id, name)
+	}
+	if body.Username != nil {
+		uname, ok := normalizeUsername(*body.Username)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "VALIDATION", usernameRule)
+			return
+		}
+		if _, err := d.Queries.SetPlayerUsername(ctx, sqlc.SetPlayerUsernameParams{ID: id, Username: uname}); err != nil {
+			if isUniqueViolation(err) {
+				writeError(w, http.StatusConflict, "USERNAME_TAKEN", "username is taken")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "INTERNAL", "could not update username")
+			return
+		}
+		d.audit(ctx, "user.username", "player", id, uname)
 	}
 	if body.IsOrganizer != nil {
 		if _, err := d.Queries.SetPlayerOrganizer(ctx, sqlc.SetPlayerOrganizerParams{ID: id, IsOrganizer: *body.IsOrganizer}); err != nil {
 			writeError(w, http.StatusInternalServerError, "INTERNAL", "could not update role")
 			return
 		}
+		d.audit(ctx, "user.organizer", "player", id, strconv.FormatBool(*body.IsOrganizer))
+	}
+	if body.ResetAvatar != nil && *body.ResetAvatar {
+		if _, err := d.Queries.ResetPlayerAvatar(ctx, id); err != nil {
+			writeError(w, http.StatusInternalServerError, "INTERNAL", "could not reset avatar")
+			return
+		}
+		d.audit(ctx, "user.avatar_reset", "player", id, "")
 	}
 	if body.Banned != nil {
-		if _, err := d.Queries.SetPlayerBanned(ctx, sqlc.SetPlayerBannedParams{ID: id, Banned: *body.Banned}); err != nil {
+		reason := ""
+		if body.BannedReason != nil {
+			reason = strings.TrimSpace(*body.BannedReason)
+		}
+		if _, err := d.Queries.SetPlayerBanned(ctx, sqlc.SetPlayerBannedParams{ID: id, Banned: *body.Banned, BannedReason: reason}); err != nil {
 			writeError(w, http.StatusInternalServerError, "INTERNAL", "could not update ban status")
 			return
 		}
 		if *body.Banned {
 			_ = d.Sessions.DestroyAllForPlayer(ctx, id)
 		}
+		d.audit(ctx, "user.ban", "player", id, strconv.FormatBool(*body.Banned)+" "+reason)
 	}
 
 	p, err := d.Queries.GetPlayer(ctx, id)
@@ -219,5 +300,34 @@ func (d Deps) handleAdminResetSessions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "INTERNAL", "could not reset sessions")
 		return
 	}
+	d.audit(r.Context(), "user.reset_sessions", "player", id, "")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// audit records a super-admin action. Best-effort: a logging failure must never
+// block the action it describes.
+func (d Deps) audit(ctx context.Context, action, targetType, targetID, detail string) {
+	_ = d.Queries.InsertAdminAudit(ctx, sqlc.InsertAdminAuditParams{
+		ID:         id.New("aud"),
+		Action:     action,
+		TargetType: targetType,
+		TargetID:   targetID,
+		Detail:     detail,
+	})
+}
+
+// queryInt parses a bounded non-negative integer query param with a default.
+func queryInt(r *http.Request, key string, def, max int) int {
+	v := r.URL.Query().Get(key)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return def
+	}
+	if n > max {
+		return max
+	}
+	return n
 }

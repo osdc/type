@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import Avatar from '$lib/components/Avatar.svelte';
 
 	let { data } = $props();
 </script>
@@ -27,8 +28,10 @@
 				<tr>
 					<td class="rank">{e.rank}</td>
 					<td class="player">
-						{#if e.avatarUrl}<img src={e.avatarUrl} alt="" width="22" height="22" />{/if}
-						{e.name}
+						<a href="/u/{e.username}">
+							<Avatar src={e.avatarUrl} name={e.name} size={22} />
+							<span>{e.name}</span>
+						</a>
 					</td>
 					<td class="score">{e.score}</td>
 					<td>{Math.round(e.accuracy * 100)}%</td>
@@ -68,13 +71,15 @@
 		width: 3rem;
 		color: var(--muted);
 	}
-	.player {
-		display: flex;
+	.player a {
+		display: inline-flex;
 		align-items: center;
 		gap: 0.5rem;
+		color: var(--text);
 	}
-	.player img {
-		border-radius: 50%;
+	.player a:hover {
+		color: var(--accent);
+		text-decoration: none;
 	}
 	.score {
 		color: var(--accent);

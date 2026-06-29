@@ -59,6 +59,7 @@ type Entry struct {
 	Rank      int     `json:"rank"`
 	PlayerID  string  `json:"playerId"`
 	Name      string  `json:"name"`
+	Username  string  `json:"username"`
 	AvatarURL string  `json:"avatarUrl"`
 	Score     float64 `json:"score"`
 	Accuracy  float64 `json:"accuracy"`
@@ -79,7 +80,7 @@ func (s *Service) List(ctx context.Context, compID string, limit int) ([]Entry, 
 	out := make([]Entry, 0, len(rows))
 	for i, r := range rows {
 		out = append(out, Entry{
-			Rank: i + 1, PlayerID: r.PlayerID, Name: r.DisplayName, AvatarURL: r.AvatarUrl,
+			Rank: i + 1, PlayerID: r.PlayerID, Name: r.DisplayName, Username: r.Username, AvatarURL: r.AvatarUrl,
 			Score: r.AggScore, Accuracy: r.AggAccuracy, Attempts: int(r.CreditsUsed),
 		})
 	}

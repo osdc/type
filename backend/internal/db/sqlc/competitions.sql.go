@@ -10,6 +10,114 @@ import (
 	"time"
 )
 
+const adminDeleteCompetition = `-- name: AdminDeleteCompetition :exec
+DELETE FROM competitions WHERE id = $1
+`
+
+// Force-delete by a super-admin, regardless of status or ownership.
+func (q *Queries) AdminDeleteCompetition(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, adminDeleteCompetition, id)
+	return err
+}
+
+const adminListCompetitions = `-- name: AdminListCompetitions :many
+SELECT c.id, c.organizer_id, c.name, c.mode, c.attempts_n, c.scoring, c.min_attempts_to_qualify, c.prompt_language, c.prompt_length_type, c.prompt_length_value, c.accuracy_floor, c.abandon_refund_cap, c.timing_type, c.starts_at, c.duration_ms, c.opens_at, c.closes_at, c.join_code, c.status, c.created_at, c.visibility, o.name AS organizer_name, o.github_id AS organizer_github_id,
+       (SELECT count(*) FROM enrollments e WHERE e.competition_id = c.id) AS player_count
+FROM competitions c
+JOIN organizers o ON o.id = c.organizer_id
+WHERE ($1::text IS NULL OR c.status = $1)
+  AND ($2::text IS NULL
+       OR c.name ILIKE '%' || $2 || '%'
+       OR o.name ILIKE '%' || $2 || '%')
+ORDER BY c.created_at DESC
+LIMIT $4 OFFSET $3
+`
+
+type AdminListCompetitionsParams struct {
+	Status *string `json:"status"`
+	Q      *string `json:"q"`
+	Off    int32   `json:"off"`
+	Lim    int32   `json:"lim"`
+}
+
+type AdminListCompetitionsRow struct {
+	ID                   string     `json:"id"`
+	OrganizerID          string     `json:"organizer_id"`
+	Name                 string     `json:"name"`
+	Mode                 string     `json:"mode"`
+	AttemptsN            int32      `json:"attempts_n"`
+	Scoring              string     `json:"scoring"`
+	MinAttemptsToQualify int32      `json:"min_attempts_to_qualify"`
+	PromptLanguage       string     `json:"prompt_language"`
+	PromptLengthType     string     `json:"prompt_length_type"`
+	PromptLengthValue    int32      `json:"prompt_length_value"`
+	AccuracyFloor        float64    `json:"accuracy_floor"`
+	AbandonRefundCap     int32      `json:"abandon_refund_cap"`
+	TimingType           string     `json:"timing_type"`
+	StartsAt             *time.Time `json:"starts_at"`
+	DurationMs           *int64     `json:"duration_ms"`
+	OpensAt              *time.Time `json:"opens_at"`
+	ClosesAt             *time.Time `json:"closes_at"`
+	JoinCode             string     `json:"join_code"`
+	Status               string     `json:"status"`
+	CreatedAt            time.Time  `json:"created_at"`
+	Visibility           string     `json:"visibility"`
+	OrganizerName        string     `json:"organizer_name"`
+	OrganizerGithubID    int64      `json:"organizer_github_id"`
+	PlayerCount          int64      `json:"player_count"`
+}
+
+// Cross-organizer competition list for the admin console, with owner + counts.
+func (q *Queries) AdminListCompetitions(ctx context.Context, arg AdminListCompetitionsParams) ([]AdminListCompetitionsRow, error) {
+	rows, err := q.db.Query(ctx, adminListCompetitions,
+		arg.Status,
+		arg.Q,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminListCompetitionsRow{}
+	for rows.Next() {
+		var i AdminListCompetitionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizerID,
+			&i.Name,
+			&i.Mode,
+			&i.AttemptsN,
+			&i.Scoring,
+			&i.MinAttemptsToQualify,
+			&i.PromptLanguage,
+			&i.PromptLengthType,
+			&i.PromptLengthValue,
+			&i.AccuracyFloor,
+			&i.AbandonRefundCap,
+			&i.TimingType,
+			&i.StartsAt,
+			&i.DurationMs,
+			&i.OpensAt,
+			&i.ClosesAt,
+			&i.JoinCode,
+			&i.Status,
+			&i.CreatedAt,
+			&i.Visibility,
+			&i.OrganizerName,
+			&i.OrganizerGithubID,
+			&i.PlayerCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createCompetition = `-- name: CreateCompetition :one
 INSERT INTO competitions (
     id, organizer_id, name, mode, attempts_n, scoring, min_attempts_to_qualify,
@@ -166,6 +274,73 @@ func (q *Queries) GetCompetitionByJoinCode(ctx context.Context, joinCode string)
 		&i.Status,
 		&i.CreatedAt,
 		&i.Visibility,
+	)
+	return i, err
+}
+
+const getCompetitionWithOwner = `-- name: GetCompetitionWithOwner :one
+SELECT c.id, c.organizer_id, c.name, c.mode, c.attempts_n, c.scoring, c.min_attempts_to_qualify, c.prompt_language, c.prompt_length_type, c.prompt_length_value, c.accuracy_floor, c.abandon_refund_cap, c.timing_type, c.starts_at, c.duration_ms, c.opens_at, c.closes_at, c.join_code, c.status, c.created_at, c.visibility, o.name AS organizer_name, o.github_id AS organizer_github_id,
+       (SELECT count(*) FROM enrollments e WHERE e.competition_id = c.id) AS player_count
+FROM competitions c
+JOIN organizers o ON o.id = c.organizer_id
+WHERE c.id = $1
+`
+
+type GetCompetitionWithOwnerRow struct {
+	ID                   string     `json:"id"`
+	OrganizerID          string     `json:"organizer_id"`
+	Name                 string     `json:"name"`
+	Mode                 string     `json:"mode"`
+	AttemptsN            int32      `json:"attempts_n"`
+	Scoring              string     `json:"scoring"`
+	MinAttemptsToQualify int32      `json:"min_attempts_to_qualify"`
+	PromptLanguage       string     `json:"prompt_language"`
+	PromptLengthType     string     `json:"prompt_length_type"`
+	PromptLengthValue    int32      `json:"prompt_length_value"`
+	AccuracyFloor        float64    `json:"accuracy_floor"`
+	AbandonRefundCap     int32      `json:"abandon_refund_cap"`
+	TimingType           string     `json:"timing_type"`
+	StartsAt             *time.Time `json:"starts_at"`
+	DurationMs           *int64     `json:"duration_ms"`
+	OpensAt              *time.Time `json:"opens_at"`
+	ClosesAt             *time.Time `json:"closes_at"`
+	JoinCode             string     `json:"join_code"`
+	Status               string     `json:"status"`
+	CreatedAt            time.Time  `json:"created_at"`
+	Visibility           string     `json:"visibility"`
+	OrganizerName        string     `json:"organizer_name"`
+	OrganizerGithubID    int64      `json:"organizer_github_id"`
+	PlayerCount          int64      `json:"player_count"`
+}
+
+func (q *Queries) GetCompetitionWithOwner(ctx context.Context, id string) (GetCompetitionWithOwnerRow, error) {
+	row := q.db.QueryRow(ctx, getCompetitionWithOwner, id)
+	var i GetCompetitionWithOwnerRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizerID,
+		&i.Name,
+		&i.Mode,
+		&i.AttemptsN,
+		&i.Scoring,
+		&i.MinAttemptsToQualify,
+		&i.PromptLanguage,
+		&i.PromptLengthType,
+		&i.PromptLengthValue,
+		&i.AccuracyFloor,
+		&i.AbandonRefundCap,
+		&i.TimingType,
+		&i.StartsAt,
+		&i.DurationMs,
+		&i.OpensAt,
+		&i.ClosesAt,
+		&i.JoinCode,
+		&i.Status,
+		&i.CreatedAt,
+		&i.Visibility,
+		&i.OrganizerName,
+		&i.OrganizerGithubID,
+		&i.PlayerCount,
 	)
 	return i, err
 }

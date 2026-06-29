@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -91,7 +92,7 @@ func (h *harness) openIndividual(t *testing.T, words int) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	player, err := h.q.UpsertPlayer(ctx, sqlc.UpsertPlayerParams{ID: id.New(id.Player), GithubID: gh + 1, Login: "p", DisplayName: "Racer"})
+	player, err := h.q.UpsertPlayer(ctx, sqlc.UpsertPlayerParams{ID: id.New(id.Player), GithubID: gh + 1, Login: fmt.Sprintf("p%d", gh+1), DisplayName: "Racer"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +161,7 @@ func (h *harness) createPlayer(t *testing.T, name string) string {
 	t.Helper()
 	gh := time.Now().UnixNano() + int64(len(name)*7+1)
 	p, err := h.q.UpsertPlayer(context.Background(), sqlc.UpsertPlayerParams{
-		ID: id.New(id.Player), GithubID: gh, Login: name, DisplayName: name,
+		ID: id.New(id.Player), GithubID: gh, Login: fmt.Sprintf("%s%d", name, gh), DisplayName: name,
 	})
 	if err != nil {
 		t.Fatal(err)

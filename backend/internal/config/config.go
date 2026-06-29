@@ -22,6 +22,8 @@ type Config struct {
 	DevAuth        bool
 	AdminUser      string
 	AdminPassword  string
+	UploadDir      string
+	MaxAvatarBytes int64
 }
 
 // Load reads configuration from environment variables, applying defaults for
@@ -42,6 +44,7 @@ func Load() (*Config, error) {
 		DevAuth:        env("DEV_AUTH", "") == "true",
 		AdminUser:      env("ADMIN_USER", "admin"),
 		AdminPassword:  env("ADMIN_PASSWORD", ""),
+		UploadDir:      env("UPLOAD_DIR", "./data/uploads"),
 	}
 
 	hours, err := strconv.Atoi(env("SESSION_TTL_HOURS", "168"))
@@ -49,6 +52,12 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("invalid SESSION_TTL_HOURS: %w", err)
 	}
 	c.SessionTTL = time.Duration(hours) * time.Hour
+
+	mb, err := strconv.Atoi(env("MAX_AVATAR_MB", "5"))
+	if err != nil {
+		return nil, fmt.Errorf("invalid MAX_AVATAR_MB: %w", err)
+	}
+	c.MaxAvatarBytes = int64(mb) << 20
 
 	return c, nil
 }

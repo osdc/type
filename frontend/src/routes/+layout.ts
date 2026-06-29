@@ -6,18 +6,19 @@ import type { LayoutLoad } from './$types';
 // forwarded during SSR.
 export const load: LayoutLoad = async ({ fetch }) => {
 	let player: Player | null = null;
-	let organizersEnabled = true;
+	let hostingLocked = false;
 	let publicFeedEnabled = true;
+	let canHost = false;
 	try {
 		const me = await api.get<MeResponse>('/api/me', fetch);
 		if (me.authenticated && me.player) player = me.player;
-		organizersEnabled = me.organizersEnabled;
+		hostingLocked = me.hostingLocked;
 		publicFeedEnabled = me.publicFeedEnabled;
+		canHost = me.canHost;
 	} catch (e) {
 		if (!(e instanceof ApiError)) throw e;
 		// Unauthenticated or backend down -> treat as logged out.
 	}
-	// Whether the organizer console should be reachable for this user.
-	const canOrganize = !!player?.isOrganizer && organizersEnabled;
-	return { player, organizersEnabled, publicFeedEnabled, canOrganize };
+	// Hosting is open to everyone unless the admin locked it to organizers.
+	return { player, hostingLocked, publicFeedEnabled, canHost };
 };

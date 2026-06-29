@@ -14,14 +14,15 @@ import (
 
 // Setting keys. These are the only keys the admin panel exposes.
 const (
-	KeyOrganizersEnabled = "organizers_enabled"
+	KeyHostingLocked     = "hosting_locked"
 	KeyPublicFeedEnabled = "public_feed_enabled"
 	KeyLoginEnabled      = "login_enabled"
 )
 
-// Defaults applied when a key is missing from the store.
+// Defaults applied when a key is missing from the store. Hosting is open by
+// default (lock off); the admin can lock it to the organizer allowlist.
 var defaults = map[string]string{
-	KeyOrganizersEnabled: "true",
+	KeyHostingLocked:     "false",
 	KeyPublicFeedEnabled: "true",
 	KeyLoginEnabled:      "true",
 }
@@ -82,9 +83,10 @@ func (s *Service) Bool(ctx context.Context, key string) bool {
 	return s.get(ctx, key) != "false"
 }
 
-// OrganizersEnabled reports whether organizer features are globally enabled.
-func (s *Service) OrganizersEnabled(ctx context.Context) bool {
-	return s.Bool(ctx, KeyOrganizersEnabled)
+// HostingLocked reports whether hosting is restricted to admin-granted
+// organizers. When false (the default), any authenticated user can host.
+func (s *Service) HostingLocked(ctx context.Context) bool {
+	return s.Bool(ctx, KeyHostingLocked)
 }
 
 // PublicFeedEnabled reports whether the public discovery feed is shown.
@@ -100,7 +102,7 @@ func (s *Service) LoginEnabled(ctx context.Context) bool {
 // All returns every known setting as a bool map (with defaults applied).
 func (s *Service) All(ctx context.Context) map[string]bool {
 	return map[string]bool{
-		KeyOrganizersEnabled: s.Bool(ctx, KeyOrganizersEnabled),
+		KeyHostingLocked:     s.Bool(ctx, KeyHostingLocked),
 		KeyPublicFeedEnabled: s.Bool(ctx, KeyPublicFeedEnabled),
 		KeyLoginEnabled:      s.Bool(ctx, KeyLoginEnabled),
 	}

@@ -234,7 +234,7 @@ func (q *Queries) ListFlaggedAttempts(ctx context.Context, competitionID string)
 }
 
 const listLeaderboard = `-- name: ListLeaderboard :many
-SELECT e.id, e.player_id, p.display_name, p.avatar_url,
+SELECT e.id, e.player_id, p.display_name, p.username, p.avatar_url,
        e.agg_score, e.agg_accuracy, e.credits_used, e.qualified_at
 FROM enrollments e
 JOIN players p ON p.id = e.player_id
@@ -252,6 +252,7 @@ type ListLeaderboardRow struct {
 	ID          string     `json:"id"`
 	PlayerID    string     `json:"player_id"`
 	DisplayName string     `json:"display_name"`
+	Username    string     `json:"username"`
 	AvatarUrl   string     `json:"avatar_url"`
 	AggScore    float64    `json:"agg_score"`
 	AggAccuracy float64    `json:"agg_accuracy"`
@@ -274,6 +275,7 @@ func (q *Queries) ListLeaderboard(ctx context.Context, arg ListLeaderboardParams
 			&i.ID,
 			&i.PlayerID,
 			&i.DisplayName,
+			&i.Username,
 			&i.AvatarUrl,
 			&i.AggScore,
 			&i.AggAccuracy,

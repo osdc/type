@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { logout } from '$lib/session';
+	import UserMenu from '$lib/components/UserMenu.svelte';
 
 	let { children, data } = $props();
 
@@ -22,13 +22,7 @@
 	<nav class="right">
 		<a class="btn" href="/">← Player app</a>
 		{#if data.player}
-			<span class="user">
-				{#if data.player.avatarUrl}
-					<img src={data.player.avatarUrl} alt="" width="24" height="24" />
-				{/if}
-				{data.player.displayName}
-			</span>
-			<button onclick={logout}>Log out</button>
+			<UserMenu player={data.player} canHost={data.canHost} showConsoleLink={false} />
 		{/if}
 	</nav>
 </header>
@@ -79,15 +73,6 @@
 		display: flex;
 		align-items: center;
 		gap: 1rem;
-	}
-	.console-bar .user {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		color: var(--muted);
-	}
-	.console-bar .user img {
-		border-radius: 50%;
 	}
 	.console {
 		display: grid;

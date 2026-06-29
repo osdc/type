@@ -3,6 +3,7 @@
 export interface Player {
 	id: string;
 	login: string;
+	username: string;
 	displayName: string;
 	avatarUrl: string;
 	isOrganizer: boolean;
@@ -11,8 +12,25 @@ export interface Player {
 export interface MeResponse {
 	authenticated: boolean;
 	player?: Player;
-	organizersEnabled: boolean;
+	hostingLocked: boolean;
+	canHost: boolean;
 	publicFeedEnabled: boolean;
+}
+
+// PublicProfile is the viewable profile of any (non-banned) user.
+export interface PublicProfile {
+	username: string;
+	displayName: string;
+	avatarUrl: string;
+	isOrganizer: boolean;
+	createdAt: string;
+}
+
+export interface ProfileResponse {
+	profile: PublicProfile;
+	competitionsHosted: number;
+	competitionsPlayed: number;
+	competitions: FeedCompetition[];
 }
 
 export type Mode = 'heat' | 'individual';
@@ -115,6 +133,7 @@ export interface LeaderboardEntry {
 	rank: number;
 	playerId: string;
 	name: string;
+	username: string;
 	avatarUrl: string;
 	score: number;
 	accuracy: number;
@@ -161,4 +180,50 @@ export interface FingerprintReport {
 	entries: FingerprintEntry[];
 	maxSimilarity: number;
 	suspicious: boolean;
+}
+
+// --- Admin console ---
+
+export interface AdminSettings {
+	hosting_locked: boolean;
+	public_feed_enabled: boolean;
+	login_enabled: boolean;
+}
+
+export interface AdminUser {
+	id: string;
+	login: string;
+	username: string;
+	displayName: string;
+	avatarUrl: string;
+	isOrganizer: boolean;
+	banned: boolean;
+	bannedReason: string;
+	createdAt: string;
+}
+
+export interface AdminUserDetail {
+	user: AdminUser;
+	competitionsHost: number;
+	competitionsPlay: number;
+}
+
+export interface AdminStats {
+	players: { total: number; banned: number; organizers: number; recentSignups: number };
+	competitions: { total: number; draft: number; open: number; closed: number; finalized: number };
+	attempts: number;
+}
+
+export interface AdminCompetition extends Competition {
+	organizerName: string;
+	playerCount: number;
+}
+
+export interface AuditEntry {
+	id: string;
+	action: string;
+	targetType: string;
+	targetId: string;
+	detail: string;
+	createdAt: string;
 }

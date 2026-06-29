@@ -2,6 +2,7 @@ package review
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -79,9 +80,12 @@ func (e *env) comp(t *testing.T) sqlc.Competition {
 func (e *env) player(t *testing.T, name string) string {
 	t.Helper()
 	gh := time.Now().UnixNano() + int64(len(name)*13+1)
-	p, _ := e.q.UpsertPlayer(context.Background(), sqlc.UpsertPlayerParams{
-		ID: id.New(id.Player), GithubID: gh, Login: name, DisplayName: name,
+	p, err := e.q.UpsertPlayer(context.Background(), sqlc.UpsertPlayerParams{
+		ID: id.New(id.Player), GithubID: gh, Login: fmt.Sprintf("%s%d", name, gh), DisplayName: name,
 	})
+	if err != nil {
+		t.Fatalf("player: %v", err)
+	}
 	return p.ID
 }
 

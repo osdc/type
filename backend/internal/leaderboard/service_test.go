@@ -2,6 +2,7 @@ package leaderboard
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -70,7 +71,7 @@ func (e *env) player(t *testing.T, name string) string {
 	t.Helper()
 	gh := time.Now().UnixNano() + int64(len(name))
 	p, err := e.q.UpsertPlayer(context.Background(), sqlc.UpsertPlayerParams{
-		ID: id.New(id.Player), GithubID: gh, Login: name, DisplayName: name,
+		ID: id.New(id.Player), GithubID: gh, Login: fmt.Sprintf("%s%d", name, gh), DisplayName: name,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -27,7 +27,7 @@
 	{#if feed.length === 0}
 		<div class="card empty">
 			<p class="muted">No public competitions right now.</p>
-			{#if data.canOrganize}
+			{#if data.canHost}
 				<p class="muted">
 					Hosting an event? <a href="/organizer/new">Create one</a> and set it to public.
 				</p>

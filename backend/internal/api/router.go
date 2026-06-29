@@ -62,6 +62,14 @@ func NewRouter(d Deps) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
+	// Serve uploaded files (avatars) from local disk. URLs are versioned by the
+	// uploader, so a long cache lifetime is safe.
+	uploads := http.StripPrefix("/uploads/", http.FileServer(http.Dir(d.Cfg.UploadDir)))
+	r.Handle("/uploads/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=31536000")
+		uploads.ServeHTTP(w, r)
+	}))
+
 	// OAuth endpoints.
 	r.Route("/auth/github", func(r chi.Router) {
 		r.Get("/login", d.GitHub.Login)
@@ -87,15 +95,16 @@ func NewRouter(d Deps) http.Handler {
 		r.Get("/me", d.handleMe)
 		r.Get("/languages", d.handleListLanguages)
 		r.Get("/feed", d.handlePublicFeed)
+		r.Get("/users/{username}", d.handleGetProfile)
 
 		// Authenticated routes.
 		r.Group(func(r chi.Router) {
 			r.Use(d.Auth.RequireAuth)
 
-			// Organizer-only competition management. Gated on the global organizer
-			// toggle AND the caller's admin-granted organizer role.
+			// Competition hosting/management. Open to any authenticated user unless
+			// the super-admin has locked hosting to the organizer allowlist.
 			r.Route("/competitions", func(r chi.Router) {
-				r.Use(d.requireOrganizer)
+				r.Use(d.requireHost)
 				r.Post("/", d.handleCreateCompetition)
 				r.Get("/", d.handleListCompetitions)
 				r.Get("/{id}", d.handleGetCompetition)
@@ -110,6 +119,11 @@ func NewRouter(d Deps) http.Handler {
 				r.Get("/{id}/players/{playerId}/fingerprint", d.handleFingerprint)
 				r.Post("/{id}/attempts/{attemptId}/review", d.handleReviewAttempt)
 			})
+
+			// Self-service profile editing.
+			r.Patch("/me/profile", d.handleUpdateProfile)
+			r.Post("/me/avatar", d.handleUploadAvatar)
+			r.Delete("/me/avatar", d.handleResetAvatar)
 
 			// Player: my competitions + join-code view + enroll.
 			r.Get("/me/competitions", d.handleMyCompetitions)
@@ -133,28 +147,33 @@ func NewRouter(d Deps) http.Handler {
 // public feed).
 func (d Deps) handleMe(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	organizersEnabled := d.Settings.OrganizersEnabled(ctx)
+	hostingLocked := d.Settings.HostingLocked(ctx)
 	publicFeedEnabled := d.Settings.PublicFeedEnabled(ctx)
 
 	p, ok := auth.PlayerFrom(ctx)
 	if !ok {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"authenticated":     false,
-			"organizersEnabled": organizersEnabled,
+			"hostingLocked":     hostingLocked,
 			"publicFeedEnabled": publicFeedEnabled,
 		})
 		return
 	}
+	// canHost mirrors the requireHost gate: open to everyone unless hosting is
+	// locked, in which case only admin-granted organizers may host.
+	canHost := !hostingLocked || p.IsOrganizer
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
 		"player": map[string]any{
 			"id":          p.ID,
 			"login":       p.Login,
+			"username":    p.Username,
 			"displayName": p.DisplayName,
 			"avatarUrl":   p.AvatarUrl,
 			"isOrganizer": p.IsOrganizer,
 		},
-		"organizersEnabled": organizersEnabled,
+		"hostingLocked":     hostingLocked,
+		"canHost":           canHost,
 		"publicFeedEnabled": publicFeedEnabled,
 	})
 }

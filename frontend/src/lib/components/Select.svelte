@@ -7,12 +7,14 @@
 		value = $bindable(''),
 		options,
 		placeholder = 'Select…',
-		id
+		id,
+		onchange
 	}: {
 		value?: string;
 		options: Option[];
 		placeholder?: string;
 		id?: string;
+		onchange?: (value: string) => void;
 	} = $props();
 
 	let open = $state(false);
@@ -27,8 +29,10 @@
 	}
 
 	function choose(opt: Option) {
+		const changed = opt.value !== value;
 		value = opt.value;
 		open = false;
+		if (changed) onchange?.(value);
 	}
 
 	function onKeydown(e: KeyboardEvent) {

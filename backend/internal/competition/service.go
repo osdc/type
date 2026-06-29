@@ -179,6 +179,41 @@ func (s *Service) SetVisibility(ctx context.Context, compID, organizerID, visibi
 	return s.q.SetCompetitionVisibility(ctx, sqlc.SetCompetitionVisibilityParams{ID: compID, Visibility: visibility})
 }
 
+// AdminTransition moves a competition along its lifecycle without an ownership
+// check (super-admin moderation). Still forward-only and idempotent.
+func (s *Service) AdminTransition(ctx context.Context, compID, to string) (sqlc.Competition, error) {
+	c, err := s.Get(ctx, compID)
+	if err != nil {
+		return sqlc.Competition{}, err
+	}
+	if c.Status == to {
+		return c, nil
+	}
+	if !allowedTransition(c.Status, to) {
+		return sqlc.Competition{}, ErrInvalidTransition
+	}
+	return s.q.UpdateCompetitionStatus(ctx, sqlc.UpdateCompetitionStatusParams{ID: compID, Status: to})
+}
+
+// AdminSetVisibility changes visibility without an ownership check.
+func (s *Service) AdminSetVisibility(ctx context.Context, compID, visibility string) (sqlc.Competition, error) {
+	if visibility != VisibilityPublic && visibility != VisibilityUnlisted {
+		return sqlc.Competition{}, ErrInvalidVisibility
+	}
+	if _, err := s.Get(ctx, compID); err != nil {
+		return sqlc.Competition{}, err
+	}
+	return s.q.SetCompetitionVisibility(ctx, sqlc.SetCompetitionVisibilityParams{ID: compID, Visibility: visibility})
+}
+
+// AdminDelete force-deletes a competition regardless of status or ownership.
+func (s *Service) AdminDelete(ctx context.Context, compID string) error {
+	if _, err := s.Get(ctx, compID); err != nil {
+		return err
+	}
+	return s.q.AdminDeleteCompetition(ctx, compID)
+}
+
 // ListPublic returns the public discovery feed.
 func (s *Service) ListPublic(ctx context.Context, limit int32) ([]sqlc.ListPublicCompetitionsRow, error) {
 	return s.q.ListPublicCompetitions(ctx, limit)
