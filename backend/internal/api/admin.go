@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/httprate"
 
 	"github.com/codelif/type/internal/auth"
 	"github.com/codelif/type/internal/db/sqlc"
@@ -21,7 +22,8 @@ import (
 // and issues a dedicated admin session cookie, independent of player auth.
 func (d Deps) mountAdmin(r chi.Router) {
 	r.Route("/admin", func(r chi.Router) {
-		r.Post("/login", d.handleAdminLogin)
+		// Throttle credential guessing on the unauthenticated login endpoint.
+		r.With(httprate.LimitByIP(10, time.Minute)).Post("/login", d.handleAdminLogin)
 		r.Post("/logout", d.handleAdminLogout)
 		r.Get("/me", d.handleAdminMe)
 

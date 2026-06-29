@@ -22,6 +22,10 @@ import (
 // usernameRule is the human-readable constraint surfaced on validation failure.
 const usernameRule = "username must be 3-30 characters: letters, digits, hyphen or underscore"
 
+// maxAvatarDimension caps the width/height of a decoded avatar upload to bound
+// the work done resizing it (decompression-bomb backstop).
+const maxAvatarDimension = 4000
+
 var usernameRe = regexp.MustCompile(`^[a-z0-9_-]{3,30}$`)
 
 // reservedUsernames are handles that collide with routes or are otherwise unsafe
@@ -150,6 +154,15 @@ func (d Deps) handleUploadAvatar(w http.ResponseWriter, r *http.Request) {
 	img, err := imaging.Decode(file, imaging.AutoOrientation(true))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "BAD_IMAGE", "could not read image (png/jpeg/webp only)")
+		return
+	}
+	// Reject decompression bombs: the MaxBytesReader above caps the *compressed*
+	// upload, but a few KB of crafted PNG can decode to a gigapixel buffer and OOM
+	// the process. The decode has already allocated the pixel buffer, so this cap is
+	// a backstop against further work (Fill) on absurd dimensions, not a full
+	// defense — keep MaxAvatarBytes tight.
+	if b := img.Bounds(); b.Dx() > maxAvatarDimension || b.Dy() > maxAvatarDimension {
+		writeError(w, http.StatusBadRequest, "BAD_IMAGE", "image dimensions too large")
 		return
 	}
 	square := imaging.Fill(img, 256, 256, imaging.Center, imaging.Lanczos)

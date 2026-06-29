@@ -126,6 +126,49 @@ func TestBehavioralAcceptsHuman(t *testing.T) {
 	}
 }
 
+func TestBehavioralFlagsLocalizedPasteBurst(t *testing.T) {
+	// A human-paced run with a chunk pasted in the middle: the aggregate interval
+	// stats stay human (so the deterministic gate would pass), but a contiguous
+	// instant insertion betrays the paste.
+	prompt := "the quick brown fox jumps over the lazy sleeping dog"
+	ks := humanLike("the quick brown ", 120)
+	t0 := ks[len(ks)-1].T
+	// Paste 16 characters effectively instantly (1ms apart).
+	for i, r := range "fox jumps over t" {
+		ks = append(ks, Keystroke{K: string(r), T: t0 + int64(i+1)})
+	}
+	// Resume human typing for the remainder.
+	t1 := ks[len(ks)-1].T
+	for i, r := range "he lazy sleeping dog" {
+		ks = append(ks, Keystroke{K: string(r), T: t1 + int64(i+1)*115})
+	}
+
+	if burst := LongestInstantBurst(ks); burst < BurstMinChars {
+		t.Fatalf("LongestInstantBurst = %d, want >= %d", burst, BurstMinChars)
+	}
+	b := Behavioral(prompt, ks, ks[len(ks)-1].T)
+	if !b.Flagged {
+		t.Fatalf("localized paste burst not flagged: %+v", b)
+	}
+	found := false
+	for _, r := range b.Reasons {
+		if r == "pasted_burst" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected pasted_burst reason, got %v", b.Reasons)
+	}
+}
+
+func TestLongestInstantBurstIgnoresHumanTyping(t *testing.T) {
+	// A fast but human run (no instant insertions) must not register a burst.
+	ks := humanLike("the quick brown fox jumps over the lazy dog", 70)
+	if burst := LongestInstantBurst(ks); burst >= BurstMinChars {
+		t.Fatalf("human typing flagged as burst: LongestInstantBurst = %d", burst)
+	}
+}
+
 func TestFingerprintSimilarity(t *testing.T) {
 	// Same timing distribution across two different texts => high similarity.
 	a := Profile(humanLike("the quick brown fox", 120))

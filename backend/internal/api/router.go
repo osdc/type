@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
+	"github.com/go-chi/httprate"
 
 	"github.com/codelif/type/internal/auth"
 	"github.com/codelif/type/internal/competition"
@@ -127,8 +128,12 @@ func NewRouter(d Deps) http.Handler {
 
 			// Player: my competitions + join-code view + enroll.
 			r.Get("/me/competitions", d.handleMyCompetitions)
-			r.Get("/c/{code}", d.handleGetCompetitionByCode)
-			r.Post("/c/{code}/enroll", d.handleEnroll)
+			// Per-IP limit on join-code lookup/enroll throttles code enumeration. The
+			// limiter is shared across both routes so the budget is per-IP, not per-route.
+			// The leaderboard is intentionally excluded (clients poll it live).
+			codeLimit := httprate.LimitByIP(60, time.Minute)
+			r.With(codeLimit).Get("/c/{code}", d.handleGetCompetitionByCode)
+			r.With(codeLimit).Post("/c/{code}/enroll", d.handleEnroll)
 			r.Get("/c/{code}/leaderboard", d.handleLeaderboard)
 		})
 	})

@@ -21,14 +21,15 @@ func (q *Queries) AdminDeleteCompetition(ctx context.Context, id string) error {
 }
 
 const adminListCompetitions = `-- name: AdminListCompetitions :many
-SELECT c.id, c.organizer_id, c.name, c.mode, c.attempts_n, c.scoring, c.min_attempts_to_qualify, c.prompt_language, c.prompt_length_type, c.prompt_length_value, c.accuracy_floor, c.abandon_refund_cap, c.timing_type, c.starts_at, c.duration_ms, c.opens_at, c.closes_at, c.join_code, c.status, c.created_at, c.visibility, o.name AS organizer_name, o.github_id AS organizer_github_id,
+SELECT c.id, c.organizer_id, c.name, c.mode, c.attempts_n, c.scoring, c.min_attempts_to_qualify, c.prompt_language, c.prompt_length_type, c.prompt_length_value, c.accuracy_floor, c.abandon_refund_cap, c.timing_type, c.starts_at, c.duration_ms, c.opens_at, c.closes_at, c.join_code, c.status, c.created_at, c.visibility, p.display_name AS organizer_name, o.github_id AS organizer_github_id,
        (SELECT count(*) FROM enrollments e WHERE e.competition_id = c.id) AS player_count
 FROM competitions c
 JOIN organizers o ON o.id = c.organizer_id
+JOIN players p ON p.github_id = o.github_id
 WHERE ($1::text IS NULL OR c.status = $1)
   AND ($2::text IS NULL
        OR c.name ILIKE '%' || $2 || '%'
-       OR o.name ILIKE '%' || $2 || '%')
+       OR p.display_name ILIKE '%' || $2 || '%')
 ORDER BY c.created_at DESC
 LIMIT $4 OFFSET $3
 `
@@ -68,6 +69,7 @@ type AdminListCompetitionsRow struct {
 }
 
 // Cross-organizer competition list for the admin console, with owner + counts.
+// organizer_name uses the live players.display_name (see ListPublicCompetitions).
 func (q *Queries) AdminListCompetitions(ctx context.Context, arg AdminListCompetitionsParams) ([]AdminListCompetitionsRow, error) {
 	rows, err := q.db.Query(ctx, adminListCompetitions,
 		arg.Status,
@@ -279,10 +281,11 @@ func (q *Queries) GetCompetitionByJoinCode(ctx context.Context, joinCode string)
 }
 
 const getCompetitionWithOwner = `-- name: GetCompetitionWithOwner :one
-SELECT c.id, c.organizer_id, c.name, c.mode, c.attempts_n, c.scoring, c.min_attempts_to_qualify, c.prompt_language, c.prompt_length_type, c.prompt_length_value, c.accuracy_floor, c.abandon_refund_cap, c.timing_type, c.starts_at, c.duration_ms, c.opens_at, c.closes_at, c.join_code, c.status, c.created_at, c.visibility, o.name AS organizer_name, o.github_id AS organizer_github_id,
+SELECT c.id, c.organizer_id, c.name, c.mode, c.attempts_n, c.scoring, c.min_attempts_to_qualify, c.prompt_language, c.prompt_length_type, c.prompt_length_value, c.accuracy_floor, c.abandon_refund_cap, c.timing_type, c.starts_at, c.duration_ms, c.opens_at, c.closes_at, c.join_code, c.status, c.created_at, c.visibility, p.display_name AS organizer_name, o.github_id AS organizer_github_id,
        (SELECT count(*) FROM enrollments e WHERE e.competition_id = c.id) AS player_count
 FROM competitions c
 JOIN organizers o ON o.id = c.organizer_id
+JOIN players p ON p.github_id = o.github_id
 WHERE c.id = $1
 `
 
@@ -313,6 +316,7 @@ type GetCompetitionWithOwnerRow struct {
 	PlayerCount          int64      `json:"player_count"`
 }
 
+// organizer_name uses the live players.display_name (see ListPublicCompetitions).
 func (q *Queries) GetCompetitionWithOwner(ctx context.Context, id string) (GetCompetitionWithOwnerRow, error) {
 	row := q.db.QueryRow(ctx, getCompetitionWithOwner, id)
 	var i GetCompetitionWithOwnerRow
@@ -442,10 +446,11 @@ func (q *Queries) ListOpenToClose(ctx context.Context) ([]Competition, error) {
 }
 
 const listPublicCompetitions = `-- name: ListPublicCompetitions :many
-SELECT c.id, c.organizer_id, c.name, c.mode, c.attempts_n, c.scoring, c.min_attempts_to_qualify, c.prompt_language, c.prompt_length_type, c.prompt_length_value, c.accuracy_floor, c.abandon_refund_cap, c.timing_type, c.starts_at, c.duration_ms, c.opens_at, c.closes_at, c.join_code, c.status, c.created_at, c.visibility, o.name AS organizer_name,
+SELECT c.id, c.organizer_id, c.name, c.mode, c.attempts_n, c.scoring, c.min_attempts_to_qualify, c.prompt_language, c.prompt_length_type, c.prompt_length_value, c.accuracy_floor, c.abandon_refund_cap, c.timing_type, c.starts_at, c.duration_ms, c.opens_at, c.closes_at, c.join_code, c.status, c.created_at, c.visibility, p.display_name AS organizer_name,
        (SELECT count(*) FROM enrollments e WHERE e.competition_id = c.id) AS player_count
 FROM competitions c
 JOIN organizers o ON o.id = c.organizer_id
+JOIN players p ON p.github_id = o.github_id
 WHERE c.visibility = 'public' AND c.status IN ('open', 'closed', 'finalized')
 ORDER BY c.created_at DESC
 LIMIT $1
@@ -478,6 +483,9 @@ type ListPublicCompetitionsRow struct {
 }
 
 // The public discovery feed: published competitions players can find without a code.
+// organizer_name reads the live players.display_name (joined via github_id) rather
+// than the denormalized organizers.name, which is frozen at organizer-creation time
+// and would otherwise show a stale name after a profile rename.
 func (q *Queries) ListPublicCompetitions(ctx context.Context, limit int32) ([]ListPublicCompetitionsRow, error) {
 	rows, err := q.db.Query(ctx, listPublicCompetitions, limit)
 	if err != nil {

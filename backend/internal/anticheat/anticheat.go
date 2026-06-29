@@ -28,6 +28,13 @@ const (
 	SubFifteenMs          = 15.0
 	RoboticCVCeiling      = 0.15  // inter-key CV below this is suspiciously machine-like
 	EnvelopeSlackMs       = 750.0 // clientMaxT must be <= serverElapsed + this
+
+	// Paste/macro burst detection. A paste (or scripted insertion) drops many
+	// characters into the stream with near-zero inter-key time. The deterministic
+	// gate only inspects aggregate interval stats, so a localized burst inside an
+	// otherwise human-paced run can pass it; these catch that burst directly.
+	BurstIntervalMs = 8.0 // a gap below this is "instant" — no human types this fast
+	BurstMinChars   = 12  // a contiguous instant insertion this long is paste-like
 )
 
 // Keystroke is one captured key event. K is the character, or "\b" for a
@@ -190,7 +197,36 @@ func Behavioral(prompt string, ks []Keystroke, durationMs int64) BehaviorScore {
 		}
 	}
 
+	if LongestInstantBurst(ks) >= BurstMinChars {
+		reasons = append(reasons, "pasted_burst")
+		conf = math.Max(conf, 0.7)
+	}
+
 	return BehaviorScore{Flagged: len(reasons) > 0, Confidence: round2(conf), Reasons: reasons}
+}
+
+// LongestInstantBurst returns the length, in characters, of the longest run of
+// consecutive character keystrokes joined by sub-BurstIntervalMs gaps — the
+// signature of a paste or scripted insertion. Backspaces and any human-scale gap
+// break the run. It is exported so it can be replayed against stored audit
+// streams during review.
+func LongestInstantBurst(ks []Keystroke) int {
+	best, cur := 0, 0
+	for i, k := range ks {
+		if k.K == "\b" {
+			cur = 0
+			continue
+		}
+		if i > 0 && ks[i-1].K != "\b" && float64(ks[i].T-ks[i-1].T) < BurstIntervalMs {
+			cur++
+		} else {
+			cur = 1
+		}
+		if cur > best {
+			best = cur
+		}
+	}
+	return best
 }
 
 // TimingProfile summarizes a run's inter-key timing distribution for the

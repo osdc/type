@@ -110,7 +110,10 @@ func (s *Sessions) SetAdminCookie(w http.ResponseWriter, token string) {
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   s.secure,
-		SameSite: http.SameSiteLaxMode,
+		// Strict: the admin panel is only ever reached same-site, so the cookie
+		// never needs to ride along on a cross-site navigation. This closes the
+		// CSRF window on privileged admin actions.
+		SameSite: http.SameSiteStrictMode,
 		Expires:  time.Now().Add(s.ttl),
 	})
 }
@@ -123,7 +126,7 @@ func (s *Sessions) ClearAdminCookie(w http.ResponseWriter) {
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   s.secure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
 		MaxAge:   -1,
 	})
 }

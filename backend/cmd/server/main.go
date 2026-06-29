@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -60,10 +59,13 @@ func main() {
 	if !cfg.OAuthConfigured() {
 		log.Print("warning: GitHub OAuth not configured (set GITHUB_CLIENT_ID/SECRET)")
 	}
+	if cfg.DevAuth {
+		log.Print("WARNING: DEV_AUTH enabled — /auth/dev-login mints sessions with NO credentials. Never enable this in production.")
+	}
 
 	// Wire auth: queries -> sessions -> service -> GitHub OAuth handler.
 	queries := sqlc.New(pool)
-	secureCookies := strings.HasPrefix(cfg.PublicBaseURL, "https://")
+	secureCookies := cfg.IsProduction()
 	sessions := auth.NewSessions(rdb, cfg.SessionTTL, secureCookies)
 	authSvc := auth.NewService(queries, sessions)
 	githubAuth := auth.NewGitHubAuth(

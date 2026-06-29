@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -59,7 +60,20 @@ func Load() (*Config, error) {
 	}
 	c.MaxAvatarBytes = int64(mb) << 20
 
+	// Refuse to boot with the auth bypass enabled in production. The dev-login
+	// endpoint mints a session for a synthetic user with no credentials; an https
+	// PublicBaseURL is our signal that this is a real deployment.
+	if c.DevAuth && c.IsProduction() {
+		return nil, fmt.Errorf("DEV_AUTH=true is not allowed when PUBLIC_BASE_URL is https (%q): the dev-login bypass must never be exposed in production", c.PublicBaseURL)
+	}
+
 	return c, nil
+}
+
+// IsProduction reports whether the server looks like a real deployment (served
+// over https), as opposed to local development over http.
+func (c *Config) IsProduction() bool {
+	return strings.HasPrefix(c.PublicBaseURL, "https://")
 }
 
 // OAuthConfigured reports whether GitHub OAuth credentials are present.

@@ -12,6 +12,7 @@ type Querier interface {
 	// Force-delete by a super-admin, regardless of status or ownership.
 	AdminDeleteCompetition(ctx context.Context, id string) error
 	// Cross-organizer competition list for the admin console, with owner + counts.
+	// organizer_name uses the live players.display_name (see ListPublicCompetitions).
 	AdminListCompetitions(ctx context.Context, arg AdminListCompetitionsParams) ([]AdminListCompetitionsRow, error)
 	CommitAttempt(ctx context.Context, arg CommitAttemptParams) (Attempt, error)
 	CommitCredit(ctx context.Context, id string) (Enrollment, error)
@@ -38,6 +39,7 @@ type Querier interface {
 	GetAttemptByIdempotency(ctx context.Context, arg GetAttemptByIdempotencyParams) (Attempt, error)
 	GetCompetition(ctx context.Context, id string) (Competition, error)
 	GetCompetitionByJoinCode(ctx context.Context, joinCode string) (Competition, error)
+	// organizer_name uses the live players.display_name (see ListPublicCompetitions).
 	GetCompetitionWithOwner(ctx context.Context, id string) (GetCompetitionWithOwnerRow, error)
 	GetEnrollment(ctx context.Context, id string) (Enrollment, error)
 	GetEnrollmentByPlayer(ctx context.Context, arg GetEnrollmentByPlayerParams) (Enrollment, error)
@@ -70,6 +72,9 @@ type Querier interface {
 	ListPlayerCompetitions(ctx context.Context, playerID string) ([]ListPlayerCompetitionsRow, error)
 	ListPlayers(ctx context.Context) ([]Player, error)
 	// The public discovery feed: published competitions players can find without a code.
+	// organizer_name reads the live players.display_name (joined via github_id) rather
+	// than the denormalized organizers.name, which is frozen at organizer-creation time
+	// and would otherwise show a stale name after a profile rename.
 	ListPublicCompetitions(ctx context.Context, limit int32) ([]ListPublicCompetitionsRow, error)
 	// Public competitions hosted by a player, for their profile page.
 	ListPublicCompetitionsByGitHubID(ctx context.Context, githubID int64) ([]ListPublicCompetitionsByGitHubIDRow, error)

@@ -38,10 +38,14 @@ UPDATE competitions SET visibility = $2 WHERE id = $1 RETURNING *;
 
 -- name: ListPublicCompetitions :many
 -- The public discovery feed: published competitions players can find without a code.
-SELECT c.*, o.name AS organizer_name,
+-- organizer_name reads the live players.display_name (joined via github_id) rather
+-- than the denormalized organizers.name, which is frozen at organizer-creation time
+-- and would otherwise show a stale name after a profile rename.
+SELECT c.*, p.display_name AS organizer_name,
        (SELECT count(*) FROM enrollments e WHERE e.competition_id = c.id) AS player_count
 FROM competitions c
 JOIN organizers o ON o.id = c.organizer_id
+JOIN players p ON p.github_id = o.github_id
 WHERE c.visibility = 'public' AND c.status IN ('open', 'closed', 'finalized')
 ORDER BY c.created_at DESC
 LIMIT $1;
@@ -55,22 +59,26 @@ DELETE FROM competitions WHERE id = $1;
 
 -- name: AdminListCompetitions :many
 -- Cross-organizer competition list for the admin console, with owner + counts.
-SELECT c.*, o.name AS organizer_name, o.github_id AS organizer_github_id,
+-- organizer_name uses the live players.display_name (see ListPublicCompetitions).
+SELECT c.*, p.display_name AS organizer_name, o.github_id AS organizer_github_id,
        (SELECT count(*) FROM enrollments e WHERE e.competition_id = c.id) AS player_count
 FROM competitions c
 JOIN organizers o ON o.id = c.organizer_id
+JOIN players p ON p.github_id = o.github_id
 WHERE (sqlc.narg('status')::text IS NULL OR c.status = sqlc.narg('status'))
   AND (sqlc.narg('q')::text IS NULL
        OR c.name ILIKE '%' || sqlc.narg('q') || '%'
-       OR o.name ILIKE '%' || sqlc.narg('q') || '%')
+       OR p.display_name ILIKE '%' || sqlc.narg('q') || '%')
 ORDER BY c.created_at DESC
 LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
 
 -- name: GetCompetitionWithOwner :one
-SELECT c.*, o.name AS organizer_name, o.github_id AS organizer_github_id,
+-- organizer_name uses the live players.display_name (see ListPublicCompetitions).
+SELECT c.*, p.display_name AS organizer_name, o.github_id AS organizer_github_id,
        (SELECT count(*) FROM enrollments e WHERE e.competition_id = c.id) AS player_count
 FROM competitions c
 JOIN organizers o ON o.id = c.organizer_id
+JOIN players p ON p.github_id = o.github_id
 WHERE c.id = $1;
 
 -- name: ListScheduledToOpen :many

@@ -5,6 +5,7 @@
 
 # Go
 /backend/bin/
+/backend/data/
 /backend/server
 *.test
 *.out
