@@ -42,11 +42,11 @@ For local testing without OAuth, start the server with `DEV_AUTH=true` and
 
 ### Admin panel
 A admin panel can be activated by setting the `ADMIN_USER` and `ADMIN_PASSWORD` in .env, it can be accessed through `/admin` route
-- Users — search, edit name/username, toggle organizer, ban/unban, force-logout
-- Competitions — list, force state transition, set visibility, delete
-- Global settings — hosting lock, public feed, login kill-switch
-- Audit log — immutable record of every admin action
-- Dashboard — aggregate stats (users, competitions, runs)
+- **Users**: search, edit name/username, toggle organizer, ban/unban, force-logout
+- **Competitions**: list, force state transition, set visibility, delete
+- **Global settings**: hosting lock, public feed, login kill-switch
+- **Audit log**: immutable record of every admin action
+- **Dashboard**: aggregate stats (users, competitions, runs)
 
 NOTE: You can setup behind a reverse proxy for hosting.
 
