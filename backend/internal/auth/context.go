@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/codelif/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/db/sqlc"
 )
 
 type ctxKey int

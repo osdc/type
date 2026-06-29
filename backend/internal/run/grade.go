@@ -5,8 +5,8 @@
 package run
 
 import (
-	"github.com/codelif/type/internal/anticheat"
-	"github.com/codelif/type/internal/scoring"
+	"github.com/osdc/type/internal/anticheat"
+	"github.com/osdc/type/internal/scoring"
 )
 
 // GradeOutput is the full graded result of a run.

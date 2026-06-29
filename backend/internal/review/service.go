@@ -10,10 +10,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/codelif/type/internal/anticheat"
-	"github.com/codelif/type/internal/audit"
-	"github.com/codelif/type/internal/db/sqlc"
-	"github.com/codelif/type/internal/leaderboard"
+	"github.com/osdc/type/internal/anticheat"
+	"github.com/osdc/type/internal/audit"
+	"github.com/osdc/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/leaderboard"
 )
 
 // Service implements the review workflow.

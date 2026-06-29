@@ -3,7 +3,7 @@ package competition
 import (
 	"time"
 
-	"github.com/codelif/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/db/sqlc"
 )
 
 // DTO is the JSON representation of a competition, reconstructing the nested

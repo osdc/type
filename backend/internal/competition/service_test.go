@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/codelif/type/internal/db/sqlc"
-	"github.com/codelif/type/internal/id"
+	"github.com/osdc/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/id"
 )
 
 // newTestService dials the test database, skipping the test when it is unreachable

@@ -10,8 +10,8 @@ import (
 	"encoding/json"
 	"io"
 
-	"github.com/codelif/type/internal/anticheat"
-	"github.com/codelif/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/anticheat"
+	"github.com/osdc/type/internal/db/sqlc"
 )
 
 // Arrival records the server-measured envelope for one received batch.

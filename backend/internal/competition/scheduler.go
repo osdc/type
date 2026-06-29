@@ -5,7 +5,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/codelif/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/db/sqlc"
 )
 
 // Scheduler periodically promotes scheduled competitions to open and closes

@@ -6,8 +6,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/codelif/type/internal/competition"
-	"github.com/codelif/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/competition"
+	"github.com/osdc/type/internal/db/sqlc"
 )
 
 // handleAdminStats returns platform-wide counts for the admin dashboard.

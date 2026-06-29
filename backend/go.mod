@@ -1,4 +1,4 @@
-module github.com/codelif/type
+module github.com/osdc/type
 
 go 1.26.4
 

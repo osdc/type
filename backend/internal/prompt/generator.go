@@ -9,7 +9,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"github.com/codelif/type/internal/competition"
+	"github.com/osdc/type/internal/competition"
 )
 
 // Generated is the result of sampling a prompt.

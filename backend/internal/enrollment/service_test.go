@@ -10,9 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/codelif/type/internal/competition"
-	"github.com/codelif/type/internal/db/sqlc"
-	"github.com/codelif/type/internal/id"
+	"github.com/osdc/type/internal/competition"
+	"github.com/osdc/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/id"
 )
 
 // testEnv connects to the local Postgres + Redis from compose. Tests are skipped

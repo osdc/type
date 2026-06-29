@@ -14,7 +14,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/codelif/type/internal/redisclient"
+	"github.com/osdc/type/internal/redisclient"
 )
 
 // SessionCookie is the name of the cookie carrying the session token.

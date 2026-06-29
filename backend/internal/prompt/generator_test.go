@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/codelif/type/internal/competition"
-	"github.com/codelif/type/internal/wordlists"
+	"github.com/osdc/type/internal/competition"
+	"github.com/osdc/type/internal/wordlists"
 )
 
 func testRand() *rand.Rand {

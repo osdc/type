@@ -7,10 +7,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/codelif/type/internal/auth"
-	"github.com/codelif/type/internal/competition"
-	"github.com/codelif/type/internal/db/sqlc"
-	"github.com/codelif/type/internal/run"
+	"github.com/osdc/type/internal/auth"
+	"github.com/osdc/type/internal/competition"
+	"github.com/osdc/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/run"
 )
 
 // enrollmentView is the player's credit ledger as JSON.

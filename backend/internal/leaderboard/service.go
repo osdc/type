@@ -10,9 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/codelif/type/internal/db/sqlc"
-	"github.com/codelif/type/internal/redisclient"
-	"github.com/codelif/type/internal/scoring"
+	"github.com/osdc/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/redisclient"
+	"github.com/osdc/type/internal/scoring"
 )
 
 // Service owns aggregation and leaderboard reads.

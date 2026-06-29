@@ -10,13 +10,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/codelif/type/internal/anticheat"
-	"github.com/codelif/type/internal/audit"
-	"github.com/codelif/type/internal/competition"
-	"github.com/codelif/type/internal/db/sqlc"
-	"github.com/codelif/type/internal/enrollment"
-	"github.com/codelif/type/internal/id"
-	"github.com/codelif/type/internal/leaderboard"
+	"github.com/osdc/type/internal/anticheat"
+	"github.com/osdc/type/internal/audit"
+	"github.com/osdc/type/internal/competition"
+	"github.com/osdc/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/enrollment"
+	"github.com/osdc/type/internal/id"
+	"github.com/osdc/type/internal/leaderboard"
 )
 
 type env struct {

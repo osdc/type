@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/codelif/type/internal/db/sqlc"
-	"github.com/codelif/type/internal/id"
+	"github.com/osdc/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/id"
 )
 
 // Service ties sessions to the player/organizer persistence layer and exposes

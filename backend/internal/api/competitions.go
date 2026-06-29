@@ -5,9 +5,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/codelif/type/internal/auth"
-	"github.com/codelif/type/internal/competition"
-	"github.com/codelif/type/internal/wordlists"
+	"github.com/osdc/type/internal/auth"
+	"github.com/osdc/type/internal/competition"
+	"github.com/osdc/type/internal/wordlists"
 )
 
 // handleListLanguages returns the available wordlist ids for the organizer form.

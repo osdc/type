@@ -4,9 +4,9 @@ import (
 	"context"
 	"math/rand/v2"
 
-	"github.com/codelif/type/internal/db/sqlc"
-	"github.com/codelif/type/internal/id"
-	"github.com/codelif/type/internal/wordlists"
+	"github.com/osdc/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/id"
+	"github.com/osdc/type/internal/wordlists"
 )
 
 // Service generates prompts and persists them as prompts rows so attempts and

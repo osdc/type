@@ -3,7 +3,7 @@ package run
 import (
 	"encoding/json"
 
-	"github.com/codelif/type/internal/anticheat"
+	"github.com/osdc/type/internal/anticheat"
 )
 
 // Client -> server message types.

@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/codelif/type/internal/auth"
+	"github.com/osdc/type/internal/auth"
 )
 
 // ownedComp resolves a competition by URL id and verifies the caller owns it.

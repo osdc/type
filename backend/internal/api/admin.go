@@ -11,10 +11,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/httprate"
 
-	"github.com/codelif/type/internal/auth"
-	"github.com/codelif/type/internal/db/sqlc"
-	"github.com/codelif/type/internal/id"
-	"github.com/codelif/type/internal/settings"
+	"github.com/osdc/type/internal/auth"
+	"github.com/osdc/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/id"
+	"github.com/osdc/type/internal/settings"
 )
 
 // mountAdmin registers the super-admin panel routes. Only called when an admin

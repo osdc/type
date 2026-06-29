@@ -12,15 +12,15 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/go-chi/httprate"
 
-	"github.com/codelif/type/internal/auth"
-	"github.com/codelif/type/internal/competition"
-	"github.com/codelif/type/internal/config"
-	"github.com/codelif/type/internal/db/sqlc"
-	"github.com/codelif/type/internal/enrollment"
-	"github.com/codelif/type/internal/leaderboard"
-	"github.com/codelif/type/internal/review"
-	"github.com/codelif/type/internal/run"
-	"github.com/codelif/type/internal/settings"
+	"github.com/osdc/type/internal/auth"
+	"github.com/osdc/type/internal/competition"
+	"github.com/osdc/type/internal/config"
+	"github.com/osdc/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/enrollment"
+	"github.com/osdc/type/internal/leaderboard"
+	"github.com/osdc/type/internal/review"
+	"github.com/osdc/type/internal/run"
+	"github.com/osdc/type/internal/settings"
 )
 
 // Deps carries the shared dependencies handlers need.

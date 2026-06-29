@@ -9,7 +9,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/codelif/type/internal/db/sqlc"
+	"github.com/osdc/type/internal/db/sqlc"
 )
 
 // Setting keys. These are the only keys the admin panel exposes.

@@ -24,6 +24,7 @@
 package anticheat
 
 import (
+	"slices"
 	"math"
 	"sort"
 )
@@ -394,7 +395,7 @@ func intervals(ks []Keystroke) []float64 {
 	for i, k := range ks {
 		ts[i] = k.T
 	}
-	sort.Slice(ts, func(i, j int) bool { return ts[i] < ts[j] })
+	slices.Sort(ts)
 	out := make([]float64, 0, len(ts)-1)
 	for i := 1; i < len(ts); i++ {
 		out = append(out, float64(ts[i]-ts[i-1]))
@@ -450,7 +451,7 @@ func lag1Autocorr(xs []float64) float64 {
 	}
 	m := mean(xs)
 	var num, den float64
-	for i := 0; i < n; i++ {
+	for i := range n {
 		d := xs[i] - m
 		den += d * d
 		if i+1 < n {

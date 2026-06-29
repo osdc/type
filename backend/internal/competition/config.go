@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/codelif/type/internal/wordlists"
+	"github.com/osdc/type/internal/wordlists"
 )
 
 // Enumerations mirrored from the data model (§10).

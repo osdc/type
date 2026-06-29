@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/codelif/type/internal/competition"
+	"github.com/osdc/type/internal/competition"
 )
 
 // decodeJSON reads a JSON request body into v, enforcing a size limit and
