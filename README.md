@@ -73,7 +73,7 @@ I am explaining this on the homepage because it is visible already in the code, 
 
 It consists of various pieces:
 
-#### Deterministic gate: 
+### i) Deterministic gate: 
 - empty runs
 - overtyping (1.5 times the length of the prompt)
 - keystrokes timestamped before t = 0
@@ -81,10 +81,10 @@ It consists of various pieces:
 - inter-key median < 20ms,
 - \>= 30% of gaps < 15ms
 
-#### Arrival envelope timing
+### ii) Arrival envelope timing
 If client's timestamps exceed servers elapsed time + 750ms slack, so an attacker can't batch all of the keystrokes in one go.
 
-#### Behavioral scorers
+### iii) Behavioral scorers
 - Coeffecient of Variation of inter-key intervals
 - 50 <= ms/char <= 65, flags automatically, its too fast to ignore, but not impossible
 - pasted bursts, mid-run local sub-8ms gaps, they can get missed by the deterministic >= 30% < 15ms or the inter-key median
@@ -100,10 +100,10 @@ If client's timestamps exceed servers elapsed time + 750ms slack, so an attacker
 
 A conjunction of these 4 metrics is used to determine rather than these individually, since a human will most likely break one of these.
 
-#### Cross attempt fingerprinting
+### iv) Cross attempt fingerprinting
 Detects if the timings between characters are being replayed and flags the user.
 
-#### Frontend barriers
+### v) Frontend barriers
 - isTrusted guarded, so synthethic KeyboardEvents are dropped. Doesn't protect against someone playing websockets events directly
 
 
