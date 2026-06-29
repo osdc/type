@@ -17,17 +17,18 @@ It features 2 modes:
 
 ## Setup
 
+Make sure to complete the .env file
 ```bash
-cp .env.example .env          # then fill empty fields
-make up                       # start Postgres + Redis (+ Adminer on :8081)
-make migrate                  # apply schema
+cp .env.example .env
+make up
+make migrate
 ```
 
 ## Run (two terminals)
 
 ```bash
-make run        # Go API + WS gateway on :8080
-make fe-dev     # SvelteKit dev server on :5173 (proxies /api, /auth, /ws -> :8080)
+make run
+make fe-dev
 ```
 
 Open http://localhost:5173. Sign in with GitHub, create a competition in the
