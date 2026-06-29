@@ -1,6 +1,7 @@
 # Env
 .env*
 *.local
+!/.env.example
 
 # Go
 /backend/bin/
