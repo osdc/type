@@ -88,13 +88,19 @@ type FingerprintEntry struct {
 // FingerprintReport summarizes cross-attempt timing similarity for a player.
 type FingerprintReport struct {
 	Entries       []FingerprintEntry `json:"entries"`
-	MaxSimilarity float64            `json:"maxSimilarity"` // 0..1; high => bot-like reuse
+	MaxSimilarity float64            `json:"maxSimilarity"` // 0..1; high => bot-like cadence reuse
+	MaxSignature  float64            `json:"maxSignature"`  // -1..1; ~1 => replayed per-digraph timing
 	Suspicious    bool               `json:"suspicious"`
 }
 
 // SuspiciousFingerprintThreshold is the similarity above which a player's
 // attempts look machine-generated (same cadence across different texts).
 const SuspiciousFingerprintThreshold = 0.92
+
+// SuspiciousSignatureThreshold is the per-digraph correlation above which a
+// player's attempts on different prompts look like a replayed timing model
+// rather than fresh human typing.
+const SuspiciousSignatureThreshold = 0.95
 
 // Fingerprint replays a player's committed attempts and scores how alike their
 // timing distributions are. A human varies attempt to attempt; a bot's cadence
@@ -131,10 +137,15 @@ func (s *Service) Fingerprint(ctx context.Context, compID, playerID string) (Fin
 			if sim := anticheat.FingerprintSimilarity(profiles[i], profiles[j]); sim > rep.MaxSimilarity {
 				rep.MaxSimilarity = sim
 			}
+			if sig, overlap := anticheat.SignatureSimilarity(profiles[i], profiles[j]); overlap >= anticheat.MinSignatureOverlap && sig > rep.MaxSignature {
+				rep.MaxSignature = sig
+			}
 		}
 	}
 	rep.MaxSimilarity = round2(rep.MaxSimilarity)
-	rep.Suspicious = len(profiles) >= 2 && rep.MaxSimilarity >= SuspiciousFingerprintThreshold
+	rep.MaxSignature = round2(rep.MaxSignature)
+	rep.Suspicious = len(profiles) >= 2 &&
+		(rep.MaxSimilarity >= SuspiciousFingerprintThreshold || rep.MaxSignature >= SuspiciousSignatureThreshold)
 	return rep, nil
 }
 

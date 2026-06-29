@@ -151,6 +151,9 @@
 
 	function onKeydown(e: KeyboardEvent) {
 		if (phase !== 'typing' || !client) return;
+		// Synthetic events dispatched by in-page JS report isTrusted=false. Cheap
+		// barrier against the laziest scripting; the backend is the real defense.
+		if (!e.isTrusted) return;
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 
 		if (e.key === 'Backspace') {
