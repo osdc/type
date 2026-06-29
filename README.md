@@ -79,7 +79,7 @@ It consists of various pieces:
 - keystrokes timestamped before t = 0
 - faster than 50ms/char overall (~240WPM)
 - inter-key median < 20ms,
-- >= 30% of gaps < 15ms
+- \>= 30% of gaps < 15ms
 
 #### Arrival envelope timing
 If client's timestamps exceed servers elapsed time + 750ms slack, so an attacker can't batch all of the keystrokes in one go.
