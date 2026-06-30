@@ -42,7 +42,7 @@ func (q *Queries) GetOrganizerByGitHubID(ctx context.Context, githubID int64) (O
 }
 
 const getPlayer = `-- name: GetPlayer :one
-SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason FROM players WHERE id = $1
+SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name FROM players WHERE id = $1
 `
 
 func (q *Queries) GetPlayer(ctx context.Context, id string) (Player, error) {
@@ -61,12 +61,13 @@ func (q *Queries) GetPlayer(ctx context.Context, id string) (Player, error) {
 		&i.GithubAvatarUrl,
 		&i.HasCustomAvatar,
 		&i.BannedReason,
+		&i.HasCustomDisplayName,
 	)
 	return i, err
 }
 
 const getPlayerByGitHubID = `-- name: GetPlayerByGitHubID :one
-SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason FROM players WHERE github_id = $1
+SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name FROM players WHERE github_id = $1
 `
 
 func (q *Queries) GetPlayerByGitHubID(ctx context.Context, githubID int64) (Player, error) {
@@ -85,12 +86,13 @@ func (q *Queries) GetPlayerByGitHubID(ctx context.Context, githubID int64) (Play
 		&i.GithubAvatarUrl,
 		&i.HasCustomAvatar,
 		&i.BannedReason,
+		&i.HasCustomDisplayName,
 	)
 	return i, err
 }
 
 const getPlayerByUsername = `-- name: GetPlayerByUsername :one
-SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason FROM players WHERE username = $1
+SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name FROM players WHERE username = $1
 `
 
 func (q *Queries) GetPlayerByUsername(ctx context.Context, username string) (Player, error) {
@@ -109,12 +111,13 @@ func (q *Queries) GetPlayerByUsername(ctx context.Context, username string) (Pla
 		&i.GithubAvatarUrl,
 		&i.HasCustomAvatar,
 		&i.BannedReason,
+		&i.HasCustomDisplayName,
 	)
 	return i, err
 }
 
 const listPlayers = `-- name: ListPlayers :many
-SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason FROM players ORDER BY created_at DESC
+SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name FROM players ORDER BY created_at DESC
 `
 
 func (q *Queries) ListPlayers(ctx context.Context) ([]Player, error) {
@@ -139,6 +142,7 @@ func (q *Queries) ListPlayers(ctx context.Context) ([]Player, error) {
 			&i.GithubAvatarUrl,
 			&i.HasCustomAvatar,
 			&i.BannedReason,
+			&i.HasCustomDisplayName,
 		); err != nil {
 			return nil, err
 		}
@@ -151,7 +155,7 @@ func (q *Queries) ListPlayers(ctx context.Context) ([]Player, error) {
 }
 
 const resetPlayerAvatar = `-- name: ResetPlayerAvatar :one
-UPDATE players SET avatar_url = github_avatar_url, has_custom_avatar = false WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason
+UPDATE players SET avatar_url = github_avatar_url, has_custom_avatar = false WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name
 `
 
 func (q *Queries) ResetPlayerAvatar(ctx context.Context, id string) (Player, error) {
@@ -170,12 +174,13 @@ func (q *Queries) ResetPlayerAvatar(ctx context.Context, id string) (Player, err
 		&i.GithubAvatarUrl,
 		&i.HasCustomAvatar,
 		&i.BannedReason,
+		&i.HasCustomDisplayName,
 	)
 	return i, err
 }
 
 const searchPlayers = `-- name: SearchPlayers :many
-SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason FROM players
+SELECT id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name FROM players
 WHERE ($1::text IS NULL
        OR login ILIKE '%' || $1 || '%'
        OR display_name ILIKE '%' || $1 || '%'
@@ -223,6 +228,7 @@ func (q *Queries) SearchPlayers(ctx context.Context, arg SearchPlayersParams) ([
 			&i.GithubAvatarUrl,
 			&i.HasCustomAvatar,
 			&i.BannedReason,
+			&i.HasCustomDisplayName,
 		); err != nil {
 			return nil, err
 		}
@@ -235,7 +241,7 @@ func (q *Queries) SearchPlayers(ctx context.Context, arg SearchPlayersParams) ([
 }
 
 const setPlayerAvatar = `-- name: SetPlayerAvatar :one
-UPDATE players SET avatar_url = $2, has_custom_avatar = true WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason
+UPDATE players SET avatar_url = $2, has_custom_avatar = true WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name
 `
 
 type SetPlayerAvatarParams struct {
@@ -259,12 +265,13 @@ func (q *Queries) SetPlayerAvatar(ctx context.Context, arg SetPlayerAvatarParams
 		&i.GithubAvatarUrl,
 		&i.HasCustomAvatar,
 		&i.BannedReason,
+		&i.HasCustomDisplayName,
 	)
 	return i, err
 }
 
 const setPlayerBanned = `-- name: SetPlayerBanned :one
-UPDATE players SET banned = $2, banned_reason = $3 WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason
+UPDATE players SET banned = $2, banned_reason = $3 WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name
 `
 
 type SetPlayerBannedParams struct {
@@ -289,12 +296,13 @@ func (q *Queries) SetPlayerBanned(ctx context.Context, arg SetPlayerBannedParams
 		&i.GithubAvatarUrl,
 		&i.HasCustomAvatar,
 		&i.BannedReason,
+		&i.HasCustomDisplayName,
 	)
 	return i, err
 }
 
 const setPlayerDisplayName = `-- name: SetPlayerDisplayName :one
-UPDATE players SET display_name = $2 WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason
+UPDATE players SET display_name = $2, has_custom_display_name = true WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name
 `
 
 type SetPlayerDisplayNameParams struct {
@@ -318,12 +326,13 @@ func (q *Queries) SetPlayerDisplayName(ctx context.Context, arg SetPlayerDisplay
 		&i.GithubAvatarUrl,
 		&i.HasCustomAvatar,
 		&i.BannedReason,
+		&i.HasCustomDisplayName,
 	)
 	return i, err
 }
 
 const setPlayerOrganizer = `-- name: SetPlayerOrganizer :one
-UPDATE players SET is_organizer = $2 WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason
+UPDATE players SET is_organizer = $2 WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name
 `
 
 type SetPlayerOrganizerParams struct {
@@ -347,12 +356,13 @@ func (q *Queries) SetPlayerOrganizer(ctx context.Context, arg SetPlayerOrganizer
 		&i.GithubAvatarUrl,
 		&i.HasCustomAvatar,
 		&i.BannedReason,
+		&i.HasCustomDisplayName,
 	)
 	return i, err
 }
 
 const setPlayerUsername = `-- name: SetPlayerUsername :one
-UPDATE players SET username = $2 WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason
+UPDATE players SET username = $2 WHERE id = $1 RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name
 `
 
 type SetPlayerUsernameParams struct {
@@ -376,6 +386,7 @@ func (q *Queries) SetPlayerUsername(ctx context.Context, arg SetPlayerUsernamePa
 		&i.GithubAvatarUrl,
 		&i.HasCustomAvatar,
 		&i.BannedReason,
+		&i.HasCustomDisplayName,
 	)
 	return i, err
 }
@@ -411,11 +422,12 @@ INSERT INTO players (id, github_id, login, display_name, username, avatar_url, g
 VALUES ($1, $2, $3, $4, lower($3), $5, $5)
 ON CONFLICT (github_id) DO UPDATE
 SET login = EXCLUDED.login,
-    display_name = EXCLUDED.display_name,
+    display_name = CASE WHEN players.has_custom_display_name
+                        THEN players.display_name ELSE EXCLUDED.display_name END,
     github_avatar_url = EXCLUDED.github_avatar_url,
     avatar_url = CASE WHEN players.has_custom_avatar
                       THEN players.avatar_url ELSE EXCLUDED.avatar_url END
-RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason
+RETURNING id, github_id, login, display_name, avatar_url, created_at, is_organizer, banned, username, github_avatar_url, has_custom_avatar, banned_reason, has_custom_display_name
 `
 
 type UpsertPlayerParams struct {
@@ -428,7 +440,7 @@ type UpsertPlayerParams struct {
 
 // On first login, seed username from the lower-cased GitHub login and mirror the
 // GitHub avatar. On subsequent logins, keep the GitHub avatar mirror current but
-// never clobber a user-chosen username or a custom-uploaded avatar.
+// never clobber a user-chosen username, display name, or custom-uploaded avatar.
 func (q *Queries) UpsertPlayer(ctx context.Context, arg UpsertPlayerParams) (Player, error) {
 	row := q.db.QueryRow(ctx, upsertPlayer,
 		arg.ID,
@@ -451,6 +463,7 @@ func (q *Queries) UpsertPlayer(ctx context.Context, arg UpsertPlayerParams) (Pla
 		&i.GithubAvatarUrl,
 		&i.HasCustomAvatar,
 		&i.BannedReason,
+		&i.HasCustomDisplayName,
 	)
 	return i, err
 }

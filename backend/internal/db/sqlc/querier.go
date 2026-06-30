@@ -111,7 +111,7 @@ type Querier interface {
 	UpsertOrganizer(ctx context.Context, arg UpsertOrganizerParams) (Organizer, error)
 	// On first login, seed username from the lower-cased GitHub login and mirror the
 	// GitHub avatar. On subsequent logins, keep the GitHub avatar mirror current but
-	// never clobber a user-chosen username or a custom-uploaded avatar.
+	// never clobber a user-chosen username, display name, or custom-uploaded avatar.
 	UpsertPlayer(ctx context.Context, arg UpsertPlayerParams) (Player, error)
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
 }

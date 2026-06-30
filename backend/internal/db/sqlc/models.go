@@ -93,18 +93,19 @@ type Organizer struct {
 }
 
 type Player struct {
-	ID              string    `json:"id"`
-	GithubID        int64     `json:"github_id"`
-	Login           string    `json:"login"`
-	DisplayName     string    `json:"display_name"`
-	AvatarUrl       string    `json:"avatar_url"`
-	CreatedAt       time.Time `json:"created_at"`
-	IsOrganizer     bool      `json:"is_organizer"`
-	Banned          bool      `json:"banned"`
-	Username        string    `json:"username"`
-	GithubAvatarUrl string    `json:"github_avatar_url"`
-	HasCustomAvatar bool      `json:"has_custom_avatar"`
-	BannedReason    string    `json:"banned_reason"`
+	ID                   string    `json:"id"`
+	GithubID             int64     `json:"github_id"`
+	Login                string    `json:"login"`
+	DisplayName          string    `json:"display_name"`
+	AvatarUrl            string    `json:"avatar_url"`
+	CreatedAt            time.Time `json:"created_at"`
+	IsOrganizer          bool      `json:"is_organizer"`
+	Banned               bool      `json:"banned"`
+	Username             string    `json:"username"`
+	GithubAvatarUrl      string    `json:"github_avatar_url"`
+	HasCustomAvatar      bool      `json:"has_custom_avatar"`
+	BannedReason         string    `json:"banned_reason"`
+	HasCustomDisplayName bool      `json:"has_custom_display_name"`
 }
 
 type Prompt struct {

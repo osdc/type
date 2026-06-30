@@ -10,12 +10,13 @@ SELECT * FROM players WHERE username = $1;
 -- name: UpsertPlayer :one
 -- On first login, seed username from the lower-cased GitHub login and mirror the
 -- GitHub avatar. On subsequent logins, keep the GitHub avatar mirror current but
--- never clobber a user-chosen username or a custom-uploaded avatar.
+-- never clobber a user-chosen username, display name, or custom-uploaded avatar.
 INSERT INTO players (id, github_id, login, display_name, username, avatar_url, github_avatar_url)
 VALUES ($1, $2, $3, $4, lower($3), $5, $5)
 ON CONFLICT (github_id) DO UPDATE
 SET login = EXCLUDED.login,
-    display_name = EXCLUDED.display_name,
+    display_name = CASE WHEN players.has_custom_display_name
+                        THEN players.display_name ELSE EXCLUDED.display_name END,
     github_avatar_url = EXCLUDED.github_avatar_url,
     avatar_url = CASE WHEN players.has_custom_avatar
                       THEN players.avatar_url ELSE EXCLUDED.avatar_url END
@@ -37,7 +38,7 @@ ORDER BY created_at DESC
 LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
 
 -- name: SetPlayerDisplayName :one
-UPDATE players SET display_name = $2 WHERE id = $1 RETURNING *;
+UPDATE players SET display_name = $2, has_custom_display_name = true WHERE id = $1 RETURNING *;
 
 -- name: SetPlayerUsername :one
 UPDATE players SET username = $2 WHERE id = $1 RETURNING *;
