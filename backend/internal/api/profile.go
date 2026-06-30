@@ -3,12 +3,18 @@ package api
 import (
 	"errors"
 	"fmt"
+	"image"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 
 	"github.com/disintegration/imaging"
 	"github.com/go-chi/chi/v5"
@@ -149,20 +155,25 @@ func (d Deps) handleUploadAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
+	cfg, _, err := image.DecodeConfig(file)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_IMAGE", "could not read image (png/jpeg/webp only)")
+		return
+	}
+	if cfg.Width > maxAvatarDimension || cfg.Height > maxAvatarDimension {
+		writeError(w, http.StatusBadRequest, "BAD_IMAGE", "image dimensions too large")
+		return
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_IMAGE", "could not read image")
+		return
+	}
+
 	// Decode validates that the bytes really are an image, regardless of the
 	// declared content type, then we normalize to a 256x256 JPEG.
 	img, err := imaging.Decode(file, imaging.AutoOrientation(true))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "BAD_IMAGE", "could not read image (png/jpeg/webp only)")
-		return
-	}
-	// Reject decompression bombs: the MaxBytesReader above caps the *compressed*
-	// upload, but a few KB of crafted PNG can decode to a gigapixel buffer and OOM
-	// the process. The decode has already allocated the pixel buffer, so this cap is
-	// a backstop against further work (Fill) on absurd dimensions, not a full
-	// defense — keep MaxAvatarBytes tight.
-	if b := img.Bounds(); b.Dx() > maxAvatarDimension || b.Dy() > maxAvatarDimension {
-		writeError(w, http.StatusBadRequest, "BAD_IMAGE", "image dimensions too large")
 		return
 	}
 	square := imaging.Fill(img, 256, 256, imaging.Center, imaging.Lanczos)
