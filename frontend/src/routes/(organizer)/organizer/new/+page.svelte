@@ -20,8 +20,7 @@
 	let mode = $state<Mode>('individual');
 	let attempts = $state(3);
 	let scoring = $state<Scoring>('best_of_n');
-	const defaultLanguage = data.languages[0] ?? 'english-1k';
-	let language = $state(defaultLanguage);
+	let language = $state('english-1k');
 	let lengthType = $state<LengthType>('words');
 	let lengthValue = $state(50);
 	let accuracyFloor = $state(0.9);
@@ -56,6 +55,12 @@
 		{ value: 'public', label: 'Public (listed in Discover)' }
 	];
 	const languageOptions = $derived(data.languages.map((l) => ({ value: l, label: l })));
+
+	$effect(() => {
+		if (data.languages.length > 0 && !data.languages.includes(language)) {
+			language = data.languages[0];
+		}
+	});
 
 	function toISO(iso: string): string | null {
 		return iso || null;

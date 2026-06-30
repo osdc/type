@@ -12,8 +12,8 @@
 
 	let { data } = $props();
 
-	let competition = $state(data.competition);
-	let enrollment = $state<EnrollmentView | undefined>(data.enrollment);
+	const competition = $derived(data.competition);
+	let enrollment = $state<EnrollmentView | undefined>();
 
 	type Phase = 'idle' | 'lobby' | 'countdown' | 'racing' | 'grading' | 'result';
 	let phase = $state<Phase>('idle');
@@ -52,6 +52,10 @@
 	const creditsLeft = $derived(enrollment?.creditsLeft ?? 0);
 	const promptChars = $derived([...prompt]);
 	const isTimeMode = $derived(durationMs > 0);
+
+	$effect(() => {
+		enrollment = data.enrollment;
+	});
 
 	$effect(() => {
 		void typed.length;

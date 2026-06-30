@@ -6,8 +6,8 @@
 
 	let { data } = $props();
 
-	let competition = $state(data.competition);
-	let enrollment = $state<EnrollmentView | undefined>(data.enrollment);
+	const competition = $derived(data.competition);
+	let enrollment = $state<EnrollmentView | undefined>();
 
 	type Phase = 'idle' | 'connecting' | 'typing' | 'grading' | 'result';
 	let phase = $state<Phase>('idle');
@@ -45,6 +45,10 @@
 	);
 	const promptChars = $derived([...prompt]);
 	const isTimeMode = $derived(durationMs > 0);
+
+	$effect(() => {
+		enrollment = data.enrollment;
+	});
 
 	// Keep the active character in view for long (time-mode) prompts.
 	$effect(() => {

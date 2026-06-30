@@ -6,9 +6,9 @@
 
 	let { data } = $props();
 
-	let displayName = $state(data.player.displayName);
-	let username = $state(data.player.username);
-	let avatarUrl = $state(data.player.avatarUrl);
+	let displayName = $state('');
+	let username = $state('');
+	let avatarUrl = $state('');
 
 	let saving = $state(false);
 	let notice = $state('');
@@ -23,6 +23,12 @@
 	const dirty = $derived(
 		displayName.trim() !== data.player.displayName || username.trim() !== data.player.username
 	);
+
+	$effect(() => {
+		displayName = data.player.displayName;
+		username = data.player.username;
+		avatarUrl = data.player.avatarUrl;
+	});
 
 	function flash(msg: string) {
 		notice = msg;
