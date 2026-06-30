@@ -5,6 +5,9 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -43,7 +46,6 @@ func NewRouter(d Deps) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
 	// NOTE: middleware.Timeout is intentionally NOT applied globally. It cancels the
 	// request context, which would kill long-lived WebSocket runs (the /ws gateway)
@@ -55,6 +57,7 @@ func NewRouter(d Deps) http.Handler {
 		AllowedHeaders:   []string{"Accept", "Content-Type", "Authorization"},
 		AllowCredentials: true,
 	}))
+	r.Use(d.requireTrustedOrigin)
 
 	// Resolve sessions for every request (non-rejecting).
 	r.Use(d.Auth.Middleware)
@@ -63,12 +66,13 @@ func NewRouter(d Deps) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
-	// Serve uploaded files (avatars) from local disk. URLs are versioned by the
+	// Serve only public avatar files from local disk. URLs are versioned by the
 	// uploader, so a long cache lifetime is safe.
-	uploads := http.StripPrefix("/uploads/", http.FileServer(http.Dir(d.Cfg.UploadDir)))
-	r.Handle("/uploads/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	avatars := http.StripPrefix("/uploads/avatars/", http.FileServer(noDirFS{fs: http.Dir(filepath.Join(d.Cfg.UploadDir, "avatars"))}))
+	r.Handle("/uploads/avatars/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=31536000")
-		uploads.ServeHTTP(w, r)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		avatars.ServeHTTP(w, r)
 	}))
 
 	// OAuth endpoints.
@@ -130,21 +134,100 @@ func NewRouter(d Deps) http.Handler {
 			r.Get("/me/competitions", d.handleMyCompetitions)
 			// Per-IP limit on join-code lookup/enroll throttles code enumeration. The
 			// limiter is shared across both routes so the budget is per-IP, not per-route.
-			// The leaderboard is intentionally excluded (clients poll it live).
 			codeLimit := httprate.LimitByIP(60, time.Minute)
+			leaderboardLimit := httprate.LimitByIP(240, time.Minute)
 			r.With(codeLimit).Get("/c/{code}", d.handleGetCompetitionByCode)
 			r.With(codeLimit).Post("/c/{code}/enroll", d.handleEnroll)
-			r.Get("/c/{code}/leaderboard", d.handleLeaderboard)
+			r.With(leaderboardLimit).Get("/c/{code}/leaderboard", d.handleLeaderboard)
 		})
 	})
 
 	// WebSocket run gateway (auth required via cookie session).
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
-		r.Get("/ws", d.handleWS)
+		r.With(httprate.LimitByIP(60, time.Minute)).Get("/ws", d.handleWS)
 	})
 
 	return r
+}
+
+func (d Deps) requireTrustedOrigin(next http.Handler) http.Handler {
+	allowed := map[string]bool{}
+	for _, raw := range []string{d.Cfg.FrontendURL, d.Cfg.PublicBaseURL} {
+		if origin := originOf(raw); origin != "" {
+			allowed[origin] = true
+		}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isSafeMethod(r.Method) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			if allowed[origin] {
+				next.ServeHTTP(w, r)
+				return
+			}
+			writeError(w, http.StatusForbidden, "BAD_ORIGIN", "request origin is not trusted")
+			return
+		}
+		if ref := r.Header.Get("Referer"); ref != "" {
+			if allowed[originOf(ref)] {
+				next.ServeHTTP(w, r)
+				return
+			}
+			writeError(w, http.StatusForbidden, "BAD_ORIGIN", "request referrer is not trusted")
+			return
+		}
+		if hasCookie(r, auth.SessionCookie) || hasCookie(r, auth.AdminCookie) {
+			writeError(w, http.StatusForbidden, "BAD_ORIGIN", "missing origin on cookie-authenticated request")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func isSafeMethod(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
+		return true
+	default:
+		return false
+	}
+}
+
+func originOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+func hasCookie(r *http.Request, name string) bool {
+	_, err := r.Cookie(name)
+	return err == nil
+}
+
+type noDirFS struct {
+	fs http.FileSystem
+}
+
+func (n noDirFS) Open(name string) (http.File, error) {
+	f, err := n.fs.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	st, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if st.IsDir() {
+		_ = f.Close()
+		return nil, os.ErrNotExist
+	}
+	return f, nil
 }
 
 // handleMe returns the authenticated player, or 200 with authenticated=false.
