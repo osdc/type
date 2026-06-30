@@ -88,6 +88,7 @@ func main() {
 	go scheduler.Run(ctx)
 
 	leaderboardSvc := leaderboard.NewService(pool, queries, rdb)
+	leaderboardSvc.SetCacheTTL(cfg.LeaderboardCacheTTL)
 
 	// Run engine (individual mode) with leaderboard aggregation on commit.
 	wsOrigins := originHosts(cfg.FrontendURL, cfg.PublicBaseURL)

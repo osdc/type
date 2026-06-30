@@ -11,6 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/osdc/type/internal/competition"
+	"github.com/osdc/type/internal/config"
 	"github.com/osdc/type/internal/db/sqlc"
 	"github.com/osdc/type/internal/enrollment"
 	"github.com/osdc/type/internal/id"
@@ -25,10 +26,7 @@ type env struct {
 func setup(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		dsn = "postgres://type:type@localhost:5432/type?sslmode=disable"
-	}
+	dsn := config.DatabaseDSN()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil || pool.Ping(ctx) != nil {
 		t.Skip("postgres not reachable; skipping leaderboard test")
@@ -138,6 +136,64 @@ func TestLeaderboardTieBreakByAccuracy(t *testing.T) {
 	board, _ := e.svc.List(context.Background(), comp.ID, 10)
 	if len(board) != 2 || board[0].PlayerID != p1 {
 		t.Fatalf("tie-break failed: %+v", board)
+	}
+}
+
+func TestLeaderboardCacheServesStaleThenBustsOnRecompute(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	comp := e.comp(t, competition.ScoringBest, 1)
+	p1 := e.player(t, "frank")
+
+	// Commit one attempt (score 50) and settle the board.
+	res, err := e.enroll.Reserve(ctx, comp, p1, "f1")
+	if err != nil {
+		t.Fatalf("reserve: %v", err)
+	}
+	score, acc, verdict := 50.0, 0.95, "accepted"
+	if _, err := e.enroll.Commit(ctx, res.Attempt.ID, enrollment.CommitData{Score: &score, Accuracy: &acc, Verdict: &verdict}); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	if err := e.svc.Recompute(ctx, comp, res.Enrollment.ID, p1, "n"); err != nil {
+		t.Fatalf("recompute: %v", err)
+	}
+
+	// Prime the cache via the default (cached) limit.
+	if board, _ := e.svc.List(ctx, comp.ID, defaultLimit); len(board) != 1 || board[0].Score != 50 {
+		t.Fatalf("prime: %+v", board)
+	}
+
+	// Mutate the authoritative row directly (no Recompute, so no bust).
+	if err := e.q.UpdateEnrollmentAggregate(ctx, sqlc.UpdateEnrollmentAggregateParams{
+		ID: res.Enrollment.ID, AggScore: 999, AggAccuracy: 0.5, Qualified: true,
+	}); err != nil {
+		t.Fatalf("direct update: %v", err)
+	}
+
+	// Within the TTL the default read is still served from cache (old value)...
+	if board, _ := e.svc.List(ctx, comp.ID, defaultLimit); board[0].Score != 50 {
+		t.Fatalf("cached read = %v, want stale 50", board[0].Score)
+	}
+	// ...while a non-default limit bypasses the cache and sees the live row.
+	if board, _ := e.svc.List(ctx, comp.ID, 10); board[0].Score != 999 {
+		t.Fatalf("uncached read = %v, want live 999", board[0].Score)
+	}
+
+	// A real score change goes through Recompute, which busts the cache; the next
+	// default read reflects the new standing (best of committed attempts: 50, 80).
+	score2, acc2 := 80.0, 0.96
+	res2, err := e.enroll.Reserve(ctx, comp, p1, "f2")
+	if err != nil {
+		t.Fatalf("reserve 2: %v", err)
+	}
+	if _, err := e.enroll.Commit(ctx, res2.Attempt.ID, enrollment.CommitData{Score: &score2, Accuracy: &acc2, Verdict: &verdict}); err != nil {
+		t.Fatalf("commit 2: %v", err)
+	}
+	if err := e.svc.Recompute(ctx, comp, res.Enrollment.ID, p1, "n"); err != nil {
+		t.Fatalf("recompute 2: %v", err)
+	}
+	if board, _ := e.svc.List(ctx, comp.ID, defaultLimit); board[0].Score != 80 {
+		t.Fatalf("post-bust read = %v, want fresh 80", board[0].Score)
 	}
 }
 

@@ -3,12 +3,12 @@ package competition
 import (
 	"context"
 	"errors"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/osdc/type/internal/config"
 	"github.com/osdc/type/internal/db/sqlc"
 	"github.com/osdc/type/internal/id"
 )
@@ -18,10 +18,7 @@ import (
 func newTestService(t *testing.T) (*Service, *sqlc.Queries) {
 	t.Helper()
 	ctx := context.Background()
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		dsn = "postgres://type:type@localhost:5432/type?sslmode=disable"
-	}
+	dsn := config.DatabaseDSN()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil || pool.Ping(ctx) != nil {
 		t.Skip("postgres not reachable; skipping competition service test")

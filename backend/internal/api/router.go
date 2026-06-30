@@ -47,6 +47,7 @@ func NewRouter(d Deps) http.Handler {
 
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Recoverer)
+	r.Use(d.securityHeaders)
 	// NOTE: middleware.Timeout is intentionally NOT applied globally. It cancels the
 	// request context, which would kill long-lived WebSocket runs (the /ws gateway)
 	// the moment a run outlives the timeout. It is applied only to the REST /api group.
@@ -110,25 +111,29 @@ func NewRouter(d Deps) http.Handler {
 			// the super-admin has locked hosting to the organizer allowlist.
 			r.Route("/competitions", func(r chi.Router) {
 				r.Use(d.requireHost)
-				r.Post("/", d.handleCreateCompetition)
+				// Per-IP budget shared across all competition/review mutations, to
+				// throttle competition-spam and review-decision flooding.
+				writeLimit := httprate.LimitByIP(30, time.Minute)
+				r.With(writeLimit).Post("/", d.handleCreateCompetition)
 				r.Get("/", d.handleListCompetitions)
 				r.Get("/{id}", d.handleGetCompetition)
-				r.Patch("/{id}", d.handleUpdateCompetition)
-				r.Delete("/{id}", d.handleDeleteCompetition)
-				r.Post("/{id}/transition", d.handleTransitionCompetition)
-				r.Post("/{id}/visibility", d.handleSetVisibility)
+				r.With(writeLimit).Patch("/{id}", d.handleUpdateCompetition)
+				r.With(writeLimit).Delete("/{id}", d.handleDeleteCompetition)
+				r.With(writeLimit).Post("/{id}/transition", d.handleTransitionCompetition)
+				r.With(writeLimit).Post("/{id}/visibility", d.handleSetVisibility)
 
 				// Anti-cheat review (organizer).
 				r.Get("/{id}/flagged", d.handleListFlagged)
 				r.Get("/{id}/attempts/{attemptId}/replay", d.handleReplayAttempt)
 				r.Get("/{id}/players/{playerId}/fingerprint", d.handleFingerprint)
-				r.Post("/{id}/attempts/{attemptId}/review", d.handleReviewAttempt)
+				r.With(writeLimit).Post("/{id}/attempts/{attemptId}/review", d.handleReviewAttempt)
 			})
 
-			// Self-service profile editing.
-			r.Patch("/me/profile", d.handleUpdateProfile)
-			r.Post("/me/avatar", d.handleUploadAvatar)
-			r.Delete("/me/avatar", d.handleResetAvatar)
+			// Self-service profile editing. Rate-limited per IP: avatar uploads
+			// trigger image decode+resize, so they are kept tighter than text edits.
+			r.With(httprate.LimitByIP(20, time.Minute)).Patch("/me/profile", d.handleUpdateProfile)
+			r.With(httprate.LimitByIP(10, time.Minute)).Post("/me/avatar", d.handleUploadAvatar)
+			r.With(httprate.LimitByIP(10, time.Minute)).Delete("/me/avatar", d.handleResetAvatar)
 
 			// Player: my competitions + join-code view + enroll.
 			r.Get("/me/competitions", d.handleMyCompetitions)
@@ -149,6 +154,23 @@ func NewRouter(d Deps) http.Handler {
 	})
 
 	return r
+}
+
+// securityHeaders sets conservative response headers on every route. The backend
+// serves JSON and a small set of static avatar files (never HTML documents), so
+// framing and content sniffing should always be denied. HSTS is emitted only in
+// production (https), where a TLS-terminating proxy sits in front.
+func (d Deps) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		if d.Cfg.IsProduction() {
+			h.Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (d Deps) requireTrustedOrigin(next http.Handler) http.Handler {

@@ -3,15 +3,17 @@ services:
     image: postgres:16-alpine
     container_name: type_postgres
     environment:
-      POSTGRES_USER: type
-      POSTGRES_PASSWORD: type
-      POSTGRES_DB: type
+      # Read from .env (the same vars the backend uses to build its DSN), defaulting
+      # to "type" for local dev. Set a strong POSTGRES_PASSWORD in production.
+      POSTGRES_USER: ${POSTGRES_USER:-type}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-type}
+      POSTGRES_DB: ${POSTGRES_DB:-type}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U type -d type"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-type} -d $${POSTGRES_DB:-type}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -29,15 +31,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-
-  adminer:
-    image: adminer:4
-    container_name: type_adminer
-    restart: unless-stopped
-    ports:
-      - "8081:8080"
-    depends_on:
-      - postgres
 
 volumes:
   pgdata:

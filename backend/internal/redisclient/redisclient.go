@@ -54,6 +54,10 @@ func AggKey(compID, playerID string) string {
 // BoardKey is the competition leaderboard sorted set.
 func BoardKey(compID string) string { return fmt.Sprintf("comp:%s:board", compID) }
 
+// LeaderboardKey caches the rendered default top-N leaderboard for a competition
+// (a short-lived cache of the read path, busted on every Recompute).
+func LeaderboardKey(compID string) string { return fmt.Sprintf("comp:%s:lb", compID) }
+
 // HeatOpenKey points at the current open heat for matchmaking.
 func HeatOpenKey(compID string) string { return fmt.Sprintf("heat:open:%s", compID) }
 

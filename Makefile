@@ -1,7 +1,9 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-DATABASE_URL ?= postgres://type:type@localhost:5432/type?sslmode=disable
+# The server and migrate command derive the DB connection from .env: DATABASE_URL
+# if set, otherwise assembled from the POSTGRES_* vars (same password as the docker
+# DB). Export DATABASE_URL in your shell to point at an external/managed database.
 MIGRATIONS_DIR := backend/migrations
 
 .PHONY: help up down logs migrate migrate-down migrate-create sqlc run test seed tidy fe-install fe-dev
@@ -9,7 +11,7 @@ MIGRATIONS_DIR := backend/migrations
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
-up: ## Start Postgres + Redis (+ adminer)
+up: ## Start Postgres + Redis
 	docker compose up -d
 
 down: ## Stop containers
@@ -19,13 +21,13 @@ logs: ## Tail container logs
 	docker compose logs -f
 
 migrate: ## Apply all up migrations
-	cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate up
+	cd backend && go run ./cmd/migrate up
 
 migrate-down: ## Roll back one migration
-	cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate down 1
+	cd backend && go run ./cmd/migrate down 1
 
 migrate-version: ## Print current migration version
-	cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/migrate version
+	cd backend && go run ./cmd/migrate version
 
 sqlc: ## Generate type-safe DB code from SQL
 	cd backend && go tool sqlc generate

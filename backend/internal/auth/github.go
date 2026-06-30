@@ -101,12 +101,13 @@ func (g *GitHubAuth) Callback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	stateC, err := r.Cookie(stateCookie)
+	// Clear the state cookie up front: it is single-use and must not survive a
+	// failed, replayed, or successful callback.
+	http.SetCookie(w, &http.Cookie{Name: stateCookie, Path: "/auth/github", MaxAge: -1})
 	if err != nil || stateC.Value == "" || stateC.Value != r.URL.Query().Get("state") {
 		http.Error(w, `{"error":"BAD_STATE"}`, http.StatusBadRequest)
 		return
 	}
-	// Clear the state cookie.
-	http.SetCookie(w, &http.Cookie{Name: stateCookie, Path: "/auth/github", MaxAge: -1})
 
 	code := r.URL.Query().Get("code")
 	if code == "" {

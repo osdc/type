@@ -23,6 +23,8 @@ import (
 	migratepgx "github.com/golang-migrate/migrate/v4/database/pgx/v5"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/osdc/type/internal/config"
 )
 
 func main() {
@@ -31,10 +33,9 @@ func main() {
 		log.Fatal("usage: migrate <up|down|force|version> [arg]")
 	}
 
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		dsn = "postgres://type:type@localhost:5432/type?sslmode=disable"
-	}
+	// Shares the same DSN logic as the server: DATABASE_URL wins, else assembled
+	// from the POSTGRES_* vars (kept in sync with the docker DB) read from .env.
+	dsn := config.DatabaseDSN()
 	dir := os.Getenv("MIGRATIONS_DIR")
 	if dir == "" {
 		dir = "migrations"

@@ -18,6 +18,7 @@ import (
 	"github.com/osdc/type/internal/anticheat"
 	"github.com/osdc/type/internal/audit"
 	"github.com/osdc/type/internal/competition"
+	"github.com/osdc/type/internal/config"
 	"github.com/osdc/type/internal/db/sqlc"
 	"github.com/osdc/type/internal/enrollment"
 	"github.com/osdc/type/internal/id"
@@ -37,10 +38,7 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	ctx := context.Background()
 
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		dsn = "postgres://type:type@localhost:5432/type?sslmode=disable"
-	}
+	dsn := config.DatabaseDSN()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil || pool.Ping(ctx) != nil {
 		t.Skip("postgres not reachable; skipping run engine test")

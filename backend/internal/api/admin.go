@@ -23,7 +23,7 @@ import (
 func (d Deps) mountAdmin(r chi.Router) {
 	r.Route("/admin", func(r chi.Router) {
 		// Throttle credential guessing on the unauthenticated login endpoint.
-		r.With(httprate.LimitByIP(10, time.Minute)).Post("/login", d.handleAdminLogin)
+		r.With(httprate.LimitByIP(5, time.Minute)).Post("/login", d.handleAdminLogin)
 		r.Post("/logout", d.handleAdminLogout)
 		r.Get("/me", d.handleAdminMe)
 
