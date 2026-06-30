@@ -56,6 +56,7 @@ type heatMember struct {
 	c          *conn
 	heat       *heat
 	attemptID  string
+	nextSeq    int64
 	ks         []anticheat.Keystroke
 	arrivals   []audit.Arrival
 	envelopeOK bool
@@ -224,12 +225,19 @@ func (h *heat) boardLocked() []BoardEntry {
 }
 
 // ingest records a keystroke batch and updates the member's live progress.
-func (m *HeatManager) ingest(mem *heatMember, h *heat, msg ClientMessage) {
+func (m *HeatManager) ingest(mem *heatMember, h *heat, msg ClientMessage) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if mem.done || h.startsAt == 0 {
-		return
+		return ""
 	}
+	if msg.Seq != mem.nextSeq {
+		return "BAD_SEQUENCE"
+	}
+	if len(mem.arrivals) >= maxBatchesPerRun || len(mem.ks)+len(msg.Keys) > maxKeysPerRun {
+		return "RUN_TOO_LARGE"
+	}
+	mem.nextSeq++
 	var clientMaxT int64
 	for _, k := range msg.Keys {
 		if k.T > clientMaxT {
@@ -249,6 +257,7 @@ func (m *HeatManager) ingest(mem *heatMember, h *heat, msg ClientMessage) {
 	if serverElapsed > 0 {
 		mem.wpm = round1((float64(g.Correct) / 5.0) / (float64(serverElapsed) / 60000.0))
 	}
+	return ""
 }
 
 // finish grades, commits and reports a single member's run.

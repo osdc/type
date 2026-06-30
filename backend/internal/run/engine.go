@@ -37,6 +37,8 @@ type Engine struct {
 	allowedOrigins []string
 }
 
+const maxWSLifetime = 15 * time.Minute
+
 // NewEngine constructs the run engine.
 func NewEngine(comps *competition.Service, enroll *enrollment.Service, prompts *prompt.Service, aud *audit.Service, q *sqlc.Queries, agg Aggregator, allowedOrigins []string) *Engine {
 	return &Engine{
@@ -54,6 +56,7 @@ type session struct {
 	promptID   string
 	promptText string
 	startMs    int64
+	nextSeq    int64
 	ks         []anticheat.Keystroke
 	arrivals   []audit.Arrival
 	envelopeOK bool
@@ -74,12 +77,13 @@ func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) 
 	if err != nil {
 		return
 	}
+	ws.SetReadLimit(maxWSMessageBytes)
 	defer ws.Close(websocket.StatusInternalError, "closing")
 
 	// The run lives as long as the socket, not the HTTP request. Deriving from
 	// Background (with our own cancel on return) keeps a long run from being killed
 	// by any request-scoped deadline.
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), maxWSLifetime)
 	defer cancel()
 	c := newConn(ws)
 	go c.writeLoop(ctx)
@@ -111,6 +115,10 @@ func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) 
 				c.send(ErrMessage{Type: MsgErr, Code: "ALREADY_IN_RUN"}, true)
 				continue
 			}
+			if code := validateJoinMessage(msg); code != "" {
+				c.send(ErrMessage{Type: MsgErr, Code: code}, true)
+				continue
+			}
 			comp, err := e.resolveComp(ctx, msg)
 			if err != nil {
 				c.send(ErrMessage{Type: MsgErr, Code: errCode(err), Message: err.Error()}, true)
@@ -138,29 +146,64 @@ func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) 
 			}, true)
 
 		case MsgKeys:
-			if sess != nil && msg.RaceID == sess.raceID {
-				e.ingest(sess, msg)
+			if code := validateKeysMessage(msg); code != "" {
+				c.send(ErrMessage{Type: MsgErr, Code: code}, true)
+				cleanup()
+				return
+			}
+			if sess != nil {
+				if msg.RaceID != sess.raceID {
+					c.send(ErrMessage{Type: MsgErr, Code: "BAD_RACE"}, true)
+					continue
+				}
+				if code := e.ingest(sess, msg); code != "" {
+					c.send(ErrMessage{Type: MsgErr, Code: code}, true)
+					cleanup()
+					return
+				}
 			} else if hmem != nil {
-				e.heats.ingest(hmem, hheat, msg)
+				if msg.RaceID != hmem.attemptID {
+					c.send(ErrMessage{Type: MsgErr, Code: "BAD_RACE"}, true)
+					continue
+				}
+				if code := e.heats.ingest(hmem, hheat, msg); code != "" {
+					c.send(ErrMessage{Type: MsgErr, Code: code}, true)
+					cleanup()
+					return
+				}
+			} else {
+				c.send(ErrMessage{Type: MsgErr, Code: "NO_ACTIVE_RUN"}, true)
 			}
 
 		case MsgDone:
+			if code := validateRaceMessage(msg); code != "" {
+				c.send(ErrMessage{Type: MsgErr, Code: code}, true)
+				continue
+			}
 			if sess != nil && msg.RaceID == sess.raceID {
 				c.send(e.finish(ctx, player, sess), true)
 				sess = nil
-			} else if hmem != nil {
+			} else if hmem != nil && msg.RaceID == hmem.attemptID {
 				e.heats.finish(ctx, hmem, hheat)
 				hmem, hheat = nil, nil
+			} else {
+				c.send(ErrMessage{Type: MsgErr, Code: "BAD_RACE"}, true)
 			}
 
 		case MsgAbandon:
+			if code := validateRaceMessage(msg); code != "" {
+				c.send(ErrMessage{Type: MsgErr, Code: code}, true)
+				continue
+			}
 			if sess != nil && msg.RaceID == sess.raceID {
 				refunded := e.abandon(ctx, sess)
 				c.send(ResultMessage{Type: MsgResult, RaceID: sess.raceID, Verdict: "abandoned", Refunded: &refunded}, true)
 				sess = nil
-			} else if hmem != nil {
+			} else if hmem != nil && msg.RaceID == hmem.attemptID {
 				e.heats.leave(ctx, hmem, hheat)
 				hmem, hheat = nil, nil
+			} else {
+				c.send(ErrMessage{Type: MsgErr, Code: "BAD_RACE"}, true)
 			}
 
 		default:
@@ -202,7 +245,14 @@ func (e *Engine) startIndividualResolved(ctx context.Context, player Player, com
 }
 
 // ingest appends a keystroke batch and records the arrival envelope.
-func (e *Engine) ingest(s *session, msg ClientMessage) {
+func (e *Engine) ingest(s *session, msg ClientMessage) string {
+	if msg.Seq != s.nextSeq {
+		return "BAD_SEQUENCE"
+	}
+	if len(s.arrivals) >= maxBatchesPerRun || len(s.ks)+len(msg.Keys) > maxKeysPerRun {
+		return "RUN_TOO_LARGE"
+	}
+	s.nextSeq++
 	var clientMaxT int64
 	for _, k := range msg.Keys {
 		if k.T > clientMaxT {
@@ -218,6 +268,7 @@ func (e *Engine) ingest(s *session, msg ClientMessage) {
 		Seq: msg.Seq, ClientMaxT: clientMaxT, ServerElapsedMs: serverElapsed, OK: ok,
 	})
 	s.ks = append(s.ks, msg.Keys...)
+	return ""
 }
 
 // finish grades, commits, stores the audit stream, and returns the result.

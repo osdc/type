@@ -2,8 +2,20 @@ package run
 
 import (
 	"encoding/json"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/osdc/type/internal/anticheat"
+)
+
+const (
+	maxWSMessageBytes = 64 << 10
+	maxEntityIDLen    = 80
+	maxJoinCodeLen    = 32
+	maxIdempotencyLen = 128
+	maxKeysPerBatch   = 64
+	maxKeysPerRun     = 12000
+	maxBatchesPerRun  = maxKeysPerRun
 )
 
 // Client -> server message types.
@@ -37,6 +49,57 @@ type ClientMessage struct {
 	RaceID string                `json:"raceId,omitempty"`
 	Seq    int64                 `json:"seq,omitempty"`
 	Keys   []anticheat.Keystroke `json:"ks,omitempty"`
+}
+
+func validateJoinMessage(msg ClientMessage) string {
+	if msg.IdempotencyKey == "" {
+		return "NO_IDEMPOTENCY_KEY"
+	}
+	if len(msg.IdempotencyKey) > maxIdempotencyLen {
+		return "BAD_MESSAGE"
+	}
+	hasID := msg.CompetitionID != ""
+	hasCode := msg.JoinCode != ""
+	if hasID == hasCode {
+		return "NO_COMPETITION"
+	}
+	if len(msg.CompetitionID) > maxEntityIDLen || len(msg.JoinCode) > maxJoinCodeLen {
+		return "BAD_MESSAGE"
+	}
+	return ""
+}
+
+func validateRaceMessage(msg ClientMessage) string {
+	if msg.RaceID == "" || len(msg.RaceID) > maxEntityIDLen {
+		return "BAD_RACE"
+	}
+	return ""
+}
+
+func validateKeysMessage(msg ClientMessage) string {
+	if code := validateRaceMessage(msg); code != "" {
+		return code
+	}
+	if len(msg.Keys) == 0 || len(msg.Keys) > maxKeysPerBatch {
+		return "BAD_KEYS"
+	}
+	for _, k := range msg.Keys {
+		if !validKey(k.K) {
+			return "BAD_KEYS"
+		}
+	}
+	return ""
+}
+
+func validKey(k string) bool {
+	if k == "\b" {
+		return true
+	}
+	if !utf8.ValidString(k) || utf8.RuneCountInString(k) != 1 {
+		return false
+	}
+	r, _ := utf8.DecodeRuneInString(k)
+	return !unicode.IsControl(r)
 }
 
 // RaceMessage tells the client to start typing.
