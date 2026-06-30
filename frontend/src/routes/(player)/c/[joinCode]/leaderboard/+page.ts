@@ -7,7 +7,7 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
 	const { player } = await parent();
 	if (!player) throw redirect(302, '/');
 	const data = await api.get<LeaderboardResponse>(
-		`/api/c/${params.joinCode}/leaderboard`,
+		`/api/c/${encodeURIComponent(params.joinCode)}/leaderboard`,
 		fetch
 	);
 	return { code: params.joinCode, ...data };

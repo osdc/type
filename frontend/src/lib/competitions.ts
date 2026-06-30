@@ -12,26 +12,27 @@ import type {
 } from './types';
 
 type FetchLike = typeof fetch;
+const seg = encodeURIComponent;
 
 export const competitions = {
 	list: (fetchFn?: FetchLike) =>
 		api.get<{ competitions: Competition[] }>('/api/competitions', fetchFn).then((r) => r.competitions),
 
 	get: (id: string, fetchFn?: FetchLike) =>
-		api.get<Competition>(`/api/competitions/${id}`, fetchFn),
+		api.get<Competition>(`/api/competitions/${seg(id)}`, fetchFn),
 
 	create: (input: CompetitionInput) => api.post<Competition>('/api/competitions', input),
 
 	update: (id: string, input: CompetitionInput) =>
-		api.patch<Competition>(`/api/competitions/${id}`, input),
+		api.patch<Competition>(`/api/competitions/${seg(id)}`, input),
 
-	remove: (id: string) => api.del<void>(`/api/competitions/${id}`),
+	remove: (id: string) => api.del<void>(`/api/competitions/${seg(id)}`),
 
 	transition: (id: string, to: CompetitionStatus) =>
-		api.post<Competition>(`/api/competitions/${id}/transition`, { to }),
+		api.post<Competition>(`/api/competitions/${seg(id)}/transition`, { to }),
 
 	setVisibility: (id: string, visibility: Visibility) =>
-		api.post<Competition>(`/api/competitions/${id}/visibility`, { visibility }),
+		api.post<Competition>(`/api/competitions/${seg(id)}/visibility`, { visibility }),
 
 	feed: (fetchFn?: FetchLike) =>
 		api
@@ -47,11 +48,11 @@ export const competitions = {
 		api.get<{ languages: string[] }>('/api/languages', fetchFn).then((r) => r.languages),
 
 	flagged: (id: string, fetchFn?: FetchLike) =>
-		api.get<FlaggedResponse>(`/api/competitions/${id}/flagged`, fetchFn),
+		api.get<FlaggedResponse>(`/api/competitions/${seg(id)}/flagged`, fetchFn),
 
 	fingerprint: (id: string, playerId: string, fetchFn?: FetchLike) =>
-		api.get<FingerprintReport>(`/api/competitions/${id}/players/${playerId}/fingerprint`, fetchFn),
+		api.get<FingerprintReport>(`/api/competitions/${seg(id)}/players/${seg(playerId)}/fingerprint`, fetchFn),
 
 	reviewAttempt: (id: string, attemptId: string, action: 'accept' | 'reject') =>
-		api.post<void>(`/api/competitions/${id}/attempts/${attemptId}/review`, { action })
+		api.post<void>(`/api/competitions/${seg(id)}/attempts/${seg(attemptId)}/review`, { action })
 };

@@ -151,7 +151,7 @@
 			<div class="manage-head">
 				<Avatar src={editing.avatarUrl} name={editing.displayName} size={48} />
 				<div>
-					<a href="/u/{editing.username}" target="_blank">@{editing.username}</a>
+					<a href="/u/{editing.username}" target="_blank" rel="noopener noreferrer">@{editing.username}</a>
 					<small class="muted">
 						{#if stats}{stats.host} hosted · {stats.play} played{:else}…{/if}
 					</small>

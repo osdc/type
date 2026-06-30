@@ -12,6 +12,8 @@ import type {
 	Visibility
 } from './types';
 
+const seg = encodeURIComponent;
+
 export const admin = {
 	me: () => api.get<{ authenticated: boolean }>('/api/admin/me'),
 	login: (username: string, password: string) =>
@@ -31,10 +33,10 @@ export const admin = {
 		const qs = sp.toString();
 		return api.get<{ users: AdminUser[] }>(`/api/admin/users${qs ? `?${qs}` : ''}`).then((r) => r.users);
 	},
-	user: (id: string) => api.get<AdminUserDetail>(`/api/admin/users/${id}`),
+	user: (id: string) => api.get<AdminUserDetail>(`/api/admin/users/${seg(id)}`),
 	patchUser: (id: string, body: Record<string, unknown>) =>
-		api.patch<AdminUser>(`/api/admin/users/${id}`, body),
-	resetSessions: (id: string) => api.post(`/api/admin/users/${id}/reset-sessions`),
+		api.patch<AdminUser>(`/api/admin/users/${seg(id)}`, body),
+	resetSessions: (id: string) => api.post(`/api/admin/users/${seg(id)}/reset-sessions`),
 
 	competitions: (params: { status?: string; q?: string } = {}) => {
 		const sp = new URLSearchParams();
@@ -46,10 +48,10 @@ export const admin = {
 			.then((r) => r.competitions);
 	},
 	transition: (id: string, to: CompetitionStatus) =>
-		api.post<AdminCompetition>(`/api/admin/competitions/${id}/transition`, { to }),
+		api.post<AdminCompetition>(`/api/admin/competitions/${seg(id)}/transition`, { to }),
 	setVisibility: (id: string, visibility: Visibility) =>
-		api.post<AdminCompetition>(`/api/admin/competitions/${id}/visibility`, { visibility }),
-	deleteCompetition: (id: string) => api.del<void>(`/api/admin/competitions/${id}`),
+		api.post<AdminCompetition>(`/api/admin/competitions/${seg(id)}/visibility`, { visibility }),
+	deleteCompetition: (id: string) => api.del<void>(`/api/admin/competitions/${seg(id)}`),
 
 	audit: () => api.get<{ entries: AuditEntry[] }>('/api/admin/audit').then((r) => r.entries)
 };

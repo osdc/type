@@ -19,7 +19,7 @@
 </script>
 
 {#if src}
-	<img class="avatar" {src} alt={name} width={size} height={size} style="--sz: {size}px" />
+	<img class="avatar" {src} alt={name} width={size} height={size} style="--sz: {size}px" referrerpolicy="no-referrer" />
 {:else}
 	<span
 		class="avatar fallback"
