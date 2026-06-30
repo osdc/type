@@ -36,4 +36,5 @@ jobs:
             git pull --ff-only origin main
             make build
             sudo /usr/bin/systemctl restart osdtype
-            sudo /usr/bin/systemctl status --no-pager osdtype
+            sudo /usr/bin/systemctl is-active --quiet osdtype
+            printf 'osdtype is active\n'
