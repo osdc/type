@@ -74,7 +74,17 @@ func (s *Service) ListFlagged(ctx context.Context, compID string, topN int) ([]F
 }
 
 // Replay loads the stored keystroke stream and arrivals for human inspection.
-func (s *Service) Replay(ctx context.Context, attemptID string) ([]anticheat.Keystroke, []audit.Arrival, error) {
+func (s *Service) Replay(ctx context.Context, compID, attemptID string) ([]anticheat.Keystroke, []audit.Arrival, error) {
+	attempt, err := s.q.GetAttemptForCompetition(ctx, sqlc.GetAttemptForCompetitionParams{ID: attemptID, CompetitionID: compID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, errors.New("attempt not found")
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if attempt.State != "committed" {
+		return nil, nil, errors.New("attempt is not committed")
+	}
 	return s.audit.Replay(ctx, attemptID)
 }
 
@@ -158,12 +168,15 @@ func (s *Service) AbandonAbuse(ctx context.Context, compID string) ([]sqlc.ListE
 // score; "reject" voids the run (score 0). Either way the player's aggregate is
 // re-settled so the leaderboard reflects the decision.
 func (s *Service) Review(ctx context.Context, comp sqlc.Competition, attemptID, action string) error {
-	attempt, err := s.q.GetAttempt(ctx, attemptID)
+	attempt, err := s.q.GetAttemptForCompetition(ctx, sqlc.GetAttemptForCompetitionParams{ID: attemptID, CompetitionID: comp.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errors.New("attempt not found")
 	}
 	if err != nil {
 		return err
+	}
+	if attempt.State != "committed" || attempt.Verdict == nil || *attempt.Verdict != anticheat.VerdictFlagged {
+		return errors.New("attempt is not flagged for review")
 	}
 
 	var verdict string
@@ -179,7 +192,7 @@ func (s *Service) Review(ctx context.Context, comp sqlc.Competition, attemptID, 
 		return errors.New("action must be 'accept' or 'reject'")
 	}
 
-	if _, err := s.q.ReviewAttempt(ctx, sqlc.ReviewAttemptParams{ID: attemptID, Verdict: &verdict, Score: &score}); err != nil {
+	if _, err := s.q.ReviewAttempt(ctx, sqlc.ReviewAttemptParams{ID: attemptID, Verdict: &verdict, Score: &score, CompetitionID: comp.ID}); err != nil {
 		return err
 	}
 

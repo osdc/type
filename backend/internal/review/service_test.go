@@ -170,7 +170,7 @@ func TestFingerprintAllowsHuman(t *testing.T) {
 	}
 }
 
-func TestListFlaggedMarksTopN(t *testing.T) {
+func TestListFlaggedReturnsHeldAttempts(t *testing.T) {
 	e := setup(t)
 	comp := e.comp(t)
 	p := e.player(t, "flaggedtop")
@@ -180,8 +180,8 @@ func TestListFlaggedMarksTopN(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(flagged) != 1 || !flagged[0].InTopN {
-		t.Fatalf("expected one flagged top-N entry, got %+v", flagged)
+	if len(flagged) != 1 {
+		t.Fatalf("expected one flagged entry, got %+v", flagged)
 	}
 }
 
@@ -191,10 +191,10 @@ func TestReviewRejectZeroesScore(t *testing.T) {
 	p := e.player(t, "review")
 	aid := e.attempt(t, comp, p, "r1", variedKs(20, 90), 70, anticheat.VerdictFlagged)
 
-	// Before review: on the board with score 70.
+	// Before review: flagged scores are held out of the public board.
 	board, _ := e.board.List(context.Background(), comp.ID, 10)
-	if len(board) != 1 || board[0].Score != 70 {
-		t.Fatalf("pre-review board = %+v, want score 70", board)
+	if len(board) != 0 {
+		t.Fatalf("pre-review board = %+v, want empty", board)
 	}
 
 	if err := e.svc.Review(context.Background(), comp, aid, "reject"); err != nil {
@@ -203,5 +203,20 @@ func TestReviewRejectZeroesScore(t *testing.T) {
 	board, _ = e.board.List(context.Background(), comp.ID, 10)
 	if len(board) != 1 || board[0].Score != 0 {
 		t.Fatalf("post-reject board = %+v, want score 0", board)
+	}
+}
+
+func TestReviewAndReplayRejectCrossCompetitionAttempt(t *testing.T) {
+	e := setup(t)
+	ownerComp := e.comp(t)
+	otherComp := e.comp(t)
+	p := e.player(t, "crossreview")
+	aid := e.attempt(t, ownerComp, p, "x1", variedKs(20, 90), 70, anticheat.VerdictFlagged)
+
+	if err := e.svc.Review(context.Background(), otherComp, aid, "reject"); err == nil {
+		t.Fatal("cross-competition review succeeded")
+	}
+	if _, _, err := e.svc.Replay(context.Background(), otherComp.ID, aid); err == nil {
+		t.Fatal("cross-competition replay succeeded")
 	}
 }

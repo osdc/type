@@ -8,6 +8,9 @@ RETURNING *;
 -- name: GetAttempt :one
 SELECT * FROM attempts WHERE id = $1;
 
+-- name: GetAttemptForCompetition :one
+SELECT * FROM attempts WHERE id = $1 AND competition_id = $2;
+
 -- name: GetAttemptByIdempotency :one
 SELECT * FROM attempts WHERE enrollment_id = $1 AND idempotency_key = $2;
 
@@ -23,6 +26,7 @@ SET state = 'committed',
     prompt_id = COALESCE($2, prompt_id),
     heat_id = COALESCE($3, heat_id),
     wpm = $4, accuracy = $5, score = $6, verdict = $7, anticheat_score = $8,
+    held = COALESCE($7 = 'flagged', false),
     committed_at = now()
 WHERE id = $1 AND state = 'reserved'
 RETURNING *;
@@ -36,7 +40,7 @@ DELETE FROM attempts WHERE id = $1 AND state = 'reserved';
 
 -- name: ListCommittedAttempts :many
 SELECT * FROM attempts
-WHERE enrollment_id = $1 AND state = 'committed'
+WHERE enrollment_id = $1 AND state = 'committed' AND held = false AND verdict != 'flagged'
 ORDER BY committed_at ASC;
 
 -- name: SetAttemptHeld :exec
@@ -46,7 +50,7 @@ UPDATE attempts SET held = $2 WHERE id = $1;
 -- Organizer review outcome: set the final verdict, adjusted score, and clear the
 -- hold.
 UPDATE attempts SET verdict = $2, score = $3, held = false
-WHERE id = $1
+WHERE id = $1 AND competition_id = $4 AND state = 'committed' AND verdict = 'flagged'
 RETURNING *;
 
 -- name: ListEnrollmentsWithExcessAbandons :many

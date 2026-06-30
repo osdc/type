@@ -49,10 +49,11 @@ func (d Deps) handleListFlagged(w http.ResponseWriter, r *http.Request) {
 
 // handleReplayAttempt returns the stored keystroke stream for an attempt.
 func (d Deps) handleReplayAttempt(w http.ResponseWriter, r *http.Request) {
-	if _, ok := d.ownedComp(w, r); !ok {
+	compID, ok := d.ownedComp(w, r)
+	if !ok {
 		return
 	}
-	ks, arrivals, err := d.Review.Replay(r.Context(), chi.URLParam(r, "attemptId"))
+	ks, arrivals, err := d.Review.Replay(r.Context(), compID, chi.URLParam(r, "attemptId"))
 	if err != nil {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "no audit for attempt")
 		return

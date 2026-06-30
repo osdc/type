@@ -15,6 +15,7 @@ SET state = 'committed',
     prompt_id = COALESCE($2, prompt_id),
     heat_id = COALESCE($3, heat_id),
     wpm = $4, accuracy = $5, score = $6, verdict = $7, anticheat_score = $8,
+    held = COALESCE($7 = 'flagged', false),
     committed_at = now()
 WHERE id = $1 AND state = 'reserved'
 RETURNING id, enrollment_id, competition_id, player_id, prompt_id, heat_id, state, wpm, accuracy, score, verdict, anticheat_score, held, started_at, committed_at, idempotency_key
@@ -163,6 +164,39 @@ func (q *Queries) GetAttemptByIdempotency(ctx context.Context, arg GetAttemptByI
 	return i, err
 }
 
+const getAttemptForCompetition = `-- name: GetAttemptForCompetition :one
+SELECT id, enrollment_id, competition_id, player_id, prompt_id, heat_id, state, wpm, accuracy, score, verdict, anticheat_score, held, started_at, committed_at, idempotency_key FROM attempts WHERE id = $1 AND competition_id = $2
+`
+
+type GetAttemptForCompetitionParams struct {
+	ID            string `json:"id"`
+	CompetitionID string `json:"competition_id"`
+}
+
+func (q *Queries) GetAttemptForCompetition(ctx context.Context, arg GetAttemptForCompetitionParams) (Attempt, error) {
+	row := q.db.QueryRow(ctx, getAttemptForCompetition, arg.ID, arg.CompetitionID)
+	var i Attempt
+	err := row.Scan(
+		&i.ID,
+		&i.EnrollmentID,
+		&i.CompetitionID,
+		&i.PlayerID,
+		&i.PromptID,
+		&i.HeatID,
+		&i.State,
+		&i.Wpm,
+		&i.Accuracy,
+		&i.Score,
+		&i.Verdict,
+		&i.AnticheatScore,
+		&i.Held,
+		&i.StartedAt,
+		&i.CommittedAt,
+		&i.IdempotencyKey,
+	)
+	return i, err
+}
+
 const insertReservedAttempt = `-- name: InsertReservedAttempt :one
 INSERT INTO attempts (id, enrollment_id, competition_id, player_id, idempotency_key, state)
 VALUES ($1, $2, $3, $4, $5, 'reserved')
@@ -211,7 +245,7 @@ func (q *Queries) InsertReservedAttempt(ctx context.Context, arg InsertReservedA
 
 const listCommittedAttempts = `-- name: ListCommittedAttempts :many
 SELECT id, enrollment_id, competition_id, player_id, prompt_id, heat_id, state, wpm, accuracy, score, verdict, anticheat_score, held, started_at, committed_at, idempotency_key FROM attempts
-WHERE enrollment_id = $1 AND state = 'committed'
+WHERE enrollment_id = $1 AND state = 'committed' AND held = false AND verdict != 'flagged'
 ORDER BY committed_at ASC
 `
 
@@ -297,20 +331,26 @@ func (q *Queries) ListEnrollmentsWithExcessAbandons(ctx context.Context, competi
 
 const reviewAttempt = `-- name: ReviewAttempt :one
 UPDATE attempts SET verdict = $2, score = $3, held = false
-WHERE id = $1
+WHERE id = $1 AND competition_id = $4 AND state = 'committed' AND verdict = 'flagged'
 RETURNING id, enrollment_id, competition_id, player_id, prompt_id, heat_id, state, wpm, accuracy, score, verdict, anticheat_score, held, started_at, committed_at, idempotency_key
 `
 
 type ReviewAttemptParams struct {
-	ID      string   `json:"id"`
-	Verdict *string  `json:"verdict"`
-	Score   *float64 `json:"score"`
+	ID            string   `json:"id"`
+	Verdict       *string  `json:"verdict"`
+	Score         *float64 `json:"score"`
+	CompetitionID string   `json:"competition_id"`
 }
 
 // Organizer review outcome: set the final verdict, adjusted score, and clear the
 // hold.
 func (q *Queries) ReviewAttempt(ctx context.Context, arg ReviewAttemptParams) (Attempt, error) {
-	row := q.db.QueryRow(ctx, reviewAttempt, arg.ID, arg.Verdict, arg.Score)
+	row := q.db.QueryRow(ctx, reviewAttempt,
+		arg.ID,
+		arg.Verdict,
+		arg.Score,
+		arg.CompetitionID,
+	)
 	var i Attempt
 	err := row.Scan(
 		&i.ID,
