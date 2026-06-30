@@ -65,8 +65,7 @@ func main() {
 
 	// Wire auth: queries -> sessions -> service -> GitHub OAuth handler.
 	queries := sqlc.New(pool)
-	secureCookies := cfg.IsProduction()
-	sessions := auth.NewSessions(rdb, cfg.SessionTTL, secureCookies)
+	sessions := auth.NewSessions(rdb, cfg.SessionTTL, cfg.CookieSecure)
 	authSvc := auth.NewService(queries, sessions)
 	githubAuth := auth.NewGitHubAuth(
 		cfg.GitHubClientID, cfg.GitHubSecret,
@@ -120,6 +119,9 @@ func main() {
 		Addr:              ":" + cfg.Port,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       35 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	go func() {

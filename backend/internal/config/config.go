@@ -16,8 +16,8 @@ type Config struct {
 	FrontendURL    string
 	DatabaseURL    string
 	RedisURL       string
-	SessionSecret  string
 	SessionTTL     time.Duration
+	CookieSecure   bool
 	GitHubClientID string
 	GitHubSecret   string
 	DevAuth        bool
@@ -39,7 +39,6 @@ func Load() (*Config, error) {
 		FrontendURL:    env("FRONTEND_URL", "http://localhost:5173"),
 		DatabaseURL:    env("DATABASE_URL", "postgres://type:type@localhost:5432/type?sslmode=disable"),
 		RedisURL:       env("REDIS_URL", "redis://localhost:6379/0"),
-		SessionSecret:  env("SESSION_SECRET", "dev-insecure-session-secret-change-me"),
 		GitHubClientID: env("GITHUB_CLIENT_ID", ""),
 		GitHubSecret:   env("GITHUB_CLIENT_SECRET", ""),
 		DevAuth:        env("DEV_AUTH", "") == "true",
@@ -53,6 +52,15 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("invalid SESSION_TTL_HOURS: %w", err)
 	}
 	c.SessionTTL = time.Duration(hours) * time.Hour
+	if raw := os.Getenv("COOKIE_SECURE"); raw != "" {
+		secure, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("invalid COOKIE_SECURE: %w", err)
+		}
+		c.CookieSecure = secure
+	} else {
+		c.CookieSecure = c.IsProduction()
+	}
 
 	mb, err := strconv.Atoi(env("MAX_AVATAR_MB", "5"))
 	if err != nil {

@@ -51,8 +51,14 @@ func (s *Sessions) Create(ctx context.Context, playerID string) (string, error) 
 		return "", err
 	}
 	setKey := redisclient.PlayerSessionsKey(playerID)
-	_ = s.rdb.SAdd(ctx, setKey, token).Err()
-	_ = s.rdb.Expire(ctx, setKey, s.ttl).Err()
+	if err := s.rdb.SAdd(ctx, setKey, token).Err(); err != nil {
+		_ = s.rdb.Del(ctx, redisclient.SessionKey(token)).Err()
+		return "", err
+	}
+	if err := s.rdb.Expire(ctx, setKey, s.ttl).Err(); err != nil {
+		_ = s.rdb.Del(ctx, redisclient.SessionKey(token), setKey).Err()
+		return "", err
+	}
 	return token, nil
 }
 
@@ -146,6 +152,7 @@ func (s *Sessions) Resolve(ctx context.Context, token string) (string, error) {
 	}
 	// Sliding expiration: extend the session on use.
 	_ = s.rdb.Expire(ctx, key, s.ttl).Err()
+	_ = s.rdb.Expire(ctx, redisclient.PlayerSessionsKey(playerID), s.ttl).Err()
 	return playerID, nil
 }
 
