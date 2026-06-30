@@ -2,6 +2,12 @@ import { api, ApiError } from '$lib/api';
 import type { MeResponse, Player } from '$lib/types';
 import type { LayoutLoad } from './$types';
 
+// Ship as a static single-page app: render entirely on the client (the session
+// load below runs in the browser, where the session cookie is sent automatically)
+// and skip prerendering, since every page depends on per-request data / auth.
+export const ssr = false;
+export const prerender = false;
+
 // Load the current session for every page. Uses SvelteKit's fetch so cookies are
 // forwarded during SSR.
 export const load: LayoutLoad = async ({ fetch }) => {

@@ -6,7 +6,8 @@ SHELL := /bin/bash
 # DB). Export DATABASE_URL in your shell to point at an external/managed database.
 MIGRATIONS_DIR := backend/migrations
 
-.PHONY: help up down logs migrate migrate-down migrate-create sqlc run test seed tidy fe-install fe-dev
+.PHONY: help up down logs migrate migrate-down migrate-create sqlc run test seed tidy fe-install fe-dev \
+	build build-backend build-frontend install uninstall
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -46,3 +47,12 @@ fe-install: ## Install frontend deps
 
 fe-dev: ## Run SvelteKit dev server
 	cd frontend && pnpm dev
+
+build: build-backend build-frontend ## Build the server+migrate binaries and the static frontend
+
+build-backend: ## Compile server and migrate binaries into backend/bin/
+	cd backend && go build -o bin/server ./cmd/server && go build -o bin/migrate ./cmd/migrate
+
+build-frontend: ## Build the static SPA into frontend/build/
+	cd frontend && pnpm install --frozen-lockfile && pnpm build
+

@@ -1,0 +1,32 @@
+# Caddy reverse proxy for the type platform.
+#
+# Set, in the backend .env:
+# PUBLIC_BASE_URL=https://type.example.com
+# FRONTEND_URL=https://type.example.com
+# GITHUB_OAUTH_CALLBACK https://type.example.com/auth/github/callback
+#
+# Install: copy to /etc/caddy/Caddyfile (or import it), then `sudo systemctl reload caddy`.
+
+# Optional: set the ACME contact email for expiry notices.
+# {
+# 	email type@example.com
+# }
+
+type.example.com {
+	encode zstd gzip
+
+	# Everything the Go backend owns goes straight to it. /ws is the WebSocket
+	# endpoint — Caddy upgrades the connection transparently, no extra config.
+	@backend path /api/* /auth/* /uploads/* /healthz /ws
+	handle @backend {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# Everything else is the static SvelteKit build. Unknown paths fall back to
+	# index.html so the client-side router can handle /c/{joinCode}, /admin, etc.
+	handle {
+		root * /opt/type/frontend/build
+		try_files {path} /index.html
+		file_server
+	}
+}

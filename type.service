@@ -1,0 +1,45 @@
+# type — API + WebSocket gateway for the speed-typing platform.
+[Unit]
+Description=type speed-typing platform (API + WebSocket)
+Wants=network-online.target
+After=network-online.target redis-server.service
+Requires=redis-server.service
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__WORKDIR__
+
+# Apply schema migrations before the server starts.
+Environment=MIGRATIONS_DIR=__WORKDIR__/backend
+ExecStartPre=__WORKDIR__/backend/bin/migrate up
+
+# Avatar uploads live OUTSIDE the checkout so a re-clone or rebuild never wipes
+# them. StateDirectory creates and owns /var/lib/type and keeps it writable under
+# the sandbox below. This overrides UPLOAD_DIR from .env.
+StateDirectory=type
+Environment=UPLOAD_DIR=/var/lib/type/uploads
+
+ExecStart=__WORKDIR__/backend/bin/server
+
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=15
+
+# --- Hardening ---------------------------------------------------------------
+# The process only READS the checkout (.env, migrations, binaries) and only
+# WRITES to /var/lib/type, so the rest of the filesystem can be locked down hard.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
