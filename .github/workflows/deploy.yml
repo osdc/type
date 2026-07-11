@@ -33,7 +33,21 @@ jobs:
             export PATH="$PNPM_HOME/bin:$PATH"
 
             cd /opt/type
+
+            # Ensure HTTPS remote
+            git remote set-url origin https://github.com/osdc/type.git
+            
+            export GITHUB_ACTOR="${{ github.actor }}"
+            export GH_PAT="${{ secrets.VPS_GH_PAT }}"
+            git config --global credential.helper store
+            printf "https://%s:%s@github.com\n" "$GITHUB_ACTOR" "$GH_PAT" > ~/.git-credentials
+            
             git pull --ff-only origin main
+            
+            rm -f ~/.git-credentials
+            git config --global --unset credential.helper || true
+            unset GH_PAT
+            
             make build
             sudo /usr/bin/systemctl restart osdtype
             sudo /usr/bin/systemctl is-active --quiet osdtype
