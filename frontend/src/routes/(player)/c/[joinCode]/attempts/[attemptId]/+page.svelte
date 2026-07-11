@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import type { AttemptKeystroke } from '$lib/types';
+	import { SKIP_WORD_KEY } from '$lib/typing';
 
 	let { data } = $props();
 	const analytics = $derived(data.analytics);
@@ -9,18 +10,23 @@
 	let replaying = $state(false);
 	let replayTimer: ReturnType<typeof setTimeout> | null = null;
 
-	function reconstruct(events: AttemptKeystroke[], end = events.length) {
+	function reconstruct(prompt: string, events: AttemptKeystroke[], end = events.length) {
+		const expected = Array.from(prompt);
 		const chars: string[] = [];
 		for (let i = 0; i < end; i++) {
 			const event = events[i];
 			if (event.k === '\b') chars.pop();
+			else if (event.k === SKIP_WORD_KEY) {
+				while (chars.length < expected.length && expected[chars.length] !== ' ') chars.push('\ufffd');
+				if (chars.length < expected.length && expected[chars.length] === ' ') chars.push(' ');
+			}
 			else chars.push(...Array.from(event.k));
 		}
 		return chars;
 	}
 
-	const finalText = $derived(reconstruct(analytics.keystrokes));
-	const replayText = $derived(reconstruct(analytics.keystrokes, replayIndex));
+	const finalText = $derived(reconstruct(analytics.prompt, analytics.keystrokes));
+	const replayText = $derived(reconstruct(analytics.prompt, analytics.keystrokes, replayIndex));
 	const intervals = $derived(
 		analytics.keystrokes.slice(1).map((event, index) => Math.max(0, event.t - analytics.keystrokes[index].t))
 	);
@@ -68,6 +74,10 @@
 		for (let index = 0; index < events.length; index++) {
 			const event = events[index];
 			if (event.k === '\b') buffer.pop();
+			else if (event.k === SKIP_WORD_KEY) {
+				while (buffer.length < promptRunes.length && promptRunes[buffer.length] !== ' ') buffer.push('\ufffd');
+				if (buffer.length < promptRunes.length && promptRunes[buffer.length] === ' ') buffer.push(' ');
+			}
 			else buffer.push(...Array.from(event.k));
 			const correct = buffer.reduce((count, char, position) => count + Number(char === promptRunes[position]), 0);
 			const wpm = event.t > 0 ? (correct / 5 / (event.t / 60000)) : 0;
@@ -186,7 +196,7 @@
 	<div><strong>{analytics.auditAvailable ? analytics.incorrectChars : '—'}</strong><span>final errors</span></div>
 </section>
 
-{#if analytics.reasons.length}
+	{#if analytics.reasons?.length}
 	<p class="reasons">{analytics.reasons.join(' · ')}</p>
 {/if}
 

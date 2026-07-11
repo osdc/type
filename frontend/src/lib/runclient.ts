@@ -53,6 +53,7 @@ export interface RunHandlers {
 
 const BATCH_MS = 150;
 const BATCH_KEYS = 12;
+export const SKIP_WORD_KEY = '\ue000';
 
 export class RunClient {
 	private ws: WebSocket | null = null;
@@ -135,6 +136,10 @@ export class RunClient {
 		} else if (!this.flushTimer) {
 			this.flushTimer = setTimeout(() => this.flush(), BATCH_MS);
 		}
+	}
+
+	recordSkipWord() {
+		this.recordKey(SKIP_WORD_KEY);
 	}
 
 	private flush() {

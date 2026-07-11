@@ -12,6 +12,7 @@
 	import type { EnrollmentView } from '$lib/types';
 	import Modal from '$lib/components/Modal.svelte';
 	import { KeySimKeyboard } from '$lib/keysim';
+	import { applyTypingKey, isWordSkip, SKIP_WORD_KEY } from '$lib/typing';
 
 	let { data } = $props();
 
@@ -27,6 +28,9 @@
 	let prompt = $state('');
 	let typed = $state<string[]>([]);
 	let skipped = $state<Set<number>>(new Set());
+	let visibleLength = $state(0);
+	let skipAnimating = false;
+	let skipFrame = 0;
 	let board = $state<BoardEntry[]>([]);
 	let result = $state<RunResult | null>(null);
 	let durationMs = $state(0);
@@ -41,14 +45,14 @@
 	let keyboard = $state<typeof KeySimKeyboard.prototype | null>(null);
 
 	let confirmQuit = $state(false);
-	let pendingNav: { to: URL | null } | null = null;
+	let pendingUrl = $state<string | null>(null);
 	let isLeaving = false;
 
 	beforeNavigate((nav) => {
 		if (isLeaving) return;
 		if (phase !== 'racing' && phase !== 'grading') return;
 		nav.cancel();
-		pendingNav = nav;
+		pendingUrl = nav.to?.url.href ?? null;
 		confirmQuit = true;
 	});
 
@@ -58,16 +62,16 @@
 		if (client && (phase === 'racing' || phase === 'grading')) client.abandon();
 		cleanup();
 		phase = 'idle';
-		if (pendingNav) {
-			const url = pendingNav.to?.url?.href;
-			pendingNav = null;
-			if (url) goto(url);
+		if (pendingUrl) {
+			const url = pendingUrl;
+			pendingUrl = null;
+			goto(url);
 		}
 	}
 
 	function cancelQuit() {
 		confirmQuit = false;
-		pendingNav = null;
+		pendingUrl = null;
 	}
 
 	function clearGradingTimer() {
@@ -93,7 +97,7 @@
 	});
 
 	$effect(() => {
-		void typed.length;
+		void visibleLength;
 		promptEl?.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
 	});
 	const canRace = $derived(
@@ -114,12 +118,14 @@
 		result = null;
 		typed = [];
 		skipped = new Set();
+		visibleLength = 0;
+		clearSkipAnimation();
 		board = [];
 		durationMs = 0;
 		timeLeft = 0;
 		phase = 'lobby';
 		confirmQuit = false;
-		pendingNav = null;
+		pendingUrl = null;
 		isLeaving = false;
 		try {
 			client = new RunClient({
@@ -185,6 +191,7 @@
 	}
 
 	function cleanup() {
+		clearSkipAnimation();
 		stopCountdown();
 		clearGradingTimer();
 		clearRaceTimers();
@@ -204,6 +211,7 @@
 
 	function submitRun() {
 		if (phase !== 'racing' || !client) return;
+		clearSkipAnimation();
 		clearRaceTimers();
 		phase = 'grading';
 		client.done();
@@ -217,17 +225,63 @@
 		}, 15000);
 	}
 
+	function clearSkipAnimation() {
+		if (skipFrame) cancelAnimationFrame(skipFrame);
+		skipFrame = 0;
+		skipAnimating = false;
+	}
+
+	function animateSkip(from: number, to: number) {
+		clearSkipAnimation();
+		skipAnimating = true;
+		visibleLength = from;
+		let previous = 0;
+		let carry = 0;
+		const frame = (now: number) => {
+			if (!previous) previous = now;
+			carry += (now - previous) / (1000 / 60);
+			previous = now;
+			const advance = Math.floor(carry);
+			if (advance > 0) {
+				visibleLength = Math.min(to, visibleLength + advance);
+				carry -= advance;
+			}
+			if (visibleLength < to) {
+				skipFrame = requestAnimationFrame(frame);
+				return;
+			}
+			skipFrame = 0;
+			skipAnimating = false;
+			if (!isTimeMode && typed.length >= promptChars.length) submitRun();
+		};
+		skipFrame = requestAnimationFrame(frame);
+	}
+
+	function applyKey(key: string) {
+		const before = typed.length;
+		const next = applyTypingKey(promptChars, { typed, skipped }, key);
+		typed = next.typed;
+		skipped = next.skipped;
+		if (key === SKIP_WORD_KEY) {
+			animateSkip(before, typed.length);
+			return;
+		}
+		visibleLength = typed.length;
+		if (!isTimeMode && typed.length >= promptChars.length) submitRun();
+	}
+
 	function onKeydown(e: KeyboardEvent) {
 		if (phase !== 'racing' || !client) return;
 		if (!e.isTrusted) return;
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-		keyboard?.press(e.code);
+		if (skipAnimating) return;
+		keyboard?.highlight(e.code);
 
 		if (e.key === 'Backspace') {
 			e.preventDefault();
 			if (typed.length > 0) {
-				typed = typed.slice(0, -1);
+				applyKey('\b');
 				client.recordKey('\b');
 			}
 			return;
@@ -235,46 +289,30 @@
 
 		if (e.key === ' ') {
 			e.preventDefault();
-			const nextPos = typed.length;
-			if (nextPos < promptChars.length && promptChars[nextPos] !== ' ') {
-				let wordEnd = promptChars.indexOf(' ', nextPos + 1);
-				if (wordEnd === -1) wordEnd = promptChars.length;
-				for (let i = nextPos; i < wordEnd; i++) {
-					typed = [...typed, promptChars[i]];
-					skipped = new Set(skipped).add(typed.length - 1);
-					client.recordKey('\b');
-				}
-				if (!isTimeMode && typed.length >= promptChars.length) submitRun();
+			if (isWordSkip(promptChars, typed.length, e.key)) {
+				applyKey(SKIP_WORD_KEY);
+				client.recordSkipWord();
 				return;
 			}
 		}
 
 		if (e.key.length === 1) {
 			e.preventDefault();
-			typed = [...typed, e.key];
+			applyKey(e.key);
 			client.recordKey(e.key);
-			if (!isTimeMode && typed.length >= promptChars.length) {
-				submitRun();
-			}
 		}
 	}
 
-	function onKeyup(e: KeyboardEvent) {
-		if (phase !== 'racing') return;
-		if (e.metaKey || e.ctrlKey || e.altKey) return;
-		keyboard?.release(e.code);
-	}
-
 	function charClass(i: number): string {
+		if (i >= visibleLength) return i === visibleLength ? 'cur' : '';
 		if (skipped.has(i)) return 'bad';
-		if (i >= typed.length) return i === typed.length ? 'cur' : '';
 		return typed[i] === promptChars[i] ? 'ok' : 'bad';
 	}
 
 	onDestroy(cleanup);
 </script>
 
-<svelte:window onkeydown={onKeydown} onkeyup={onKeyup} onbeforeunload={phase === 'racing' || phase === 'grading' ? (e) => e.preventDefault() : undefined} />
+<svelte:window onkeydown={onKeydown} onbeforeunload={phase === 'racing' || phase === 'grading' ? (e) => e.preventDefault() : undefined} />
 
 <Modal bind:open={confirmQuit} title="Quit?">
 	<p>Leaving will forfeit this run.</p>

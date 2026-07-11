@@ -92,14 +92,14 @@ func validateKeysMessage(msg ClientMessage) string {
 }
 
 func validKey(k string) bool {
-	if k == "\b" {
+	if k == "\b" || k == anticheat.SkipWordKey {
 		return true
 	}
 	if !utf8.ValidString(k) || utf8.RuneCountInString(k) != 1 {
 		return false
 	}
 	r, _ := utf8.DecodeRuneInString(k)
-	return !unicode.IsControl(r)
+	return !unicode.IsControl(r) && !unicode.Is(unicode.Co, r)
 }
 
 // RaceMessage tells the client to start typing.

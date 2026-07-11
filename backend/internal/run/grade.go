@@ -40,7 +40,7 @@ func GradeRun(prompt string, ks []anticheat.Keystroke, envelopeOK bool, accuracy
 	}
 	g := anticheat.Grade(prompt, ks)
 
-	var out GradeOutput
+	out := GradeOutput{Reasons: []string{}}
 	out.Correct = g.Correct
 	out.Incorrect = g.Incorrect
 	out.DurationMs = duration

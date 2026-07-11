@@ -12,7 +12,7 @@
 
 	onMount(() => {
 		try {
-			handle = initKeyboard(container, height);
+		handle = initKeyboard(container);
 		} catch (e) {
 			console.error('keyboard init failed', e);
 		}
@@ -28,6 +28,9 @@
 	export function release(code: string) {
 		handle?.release(code);
 	}
+	export function highlight(eventCode: string, durationMs = 150) {
+		handle?.highlight(eventCode, durationMs);
+	}
 </script>
 
-<div bind:this={container} class={className} style="height:{height}px;width:100%;max-width:800px;margin:0 auto;"></div>
+<div bind:this={container} class={className} style="height:{height}px;width:100%;"></div>

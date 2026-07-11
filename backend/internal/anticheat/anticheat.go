@@ -24,8 +24,8 @@
 package anticheat
 
 import (
-	"slices"
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -65,7 +65,7 @@ const (
 	// ~zero lag-1 autocorrelation and a runs count indistinguishable from random.
 	// Human typing has positive autocorrelation (rhythm, runs of fast keys) or
 	// clustered fast/slow stretches and so deviates — that deviation vetoes a flag.
-	MinSerialSamples      = 30  // need this many intervals for the stats to mean anything
+	MinSerialSamples      = 30   // need this many intervals for the stats to mean anything
 	SerialAutocorrCeiling = 0.12 // |lag-1 autocorrelation| below this looks memoryless
 	// |runs z-score| at or above this is strong clustering => clearly human, vetoes
 	// a flag. It is NOT used as a "looks random" requirement: a genuine i.i.d. run's
@@ -97,6 +97,8 @@ type Keystroke struct {
 	T int64  `json:"t"`
 }
 
+const SkipWordKey = "\ue000"
+
 // Reconstruct replays keystrokes (applying backspaces) into the final text.
 func Reconstruct(ks []Keystroke) string {
 	buf := make([]rune, 0, len(ks))
@@ -114,6 +116,30 @@ func Reconstruct(ks []Keystroke) string {
 	return string(buf)
 }
 
+func reconstructPrompt(prompt string, ks []Keystroke) []rune {
+	buf := make([]rune, 0, len(ks))
+	want := []rune(prompt)
+	for _, k := range ks {
+		if k.K == "\b" {
+			if len(buf) > 0 {
+				buf = buf[:len(buf)-1]
+			}
+			continue
+		}
+		if k.K == SkipWordKey {
+			for len(buf) < len(want) && want[len(buf)] != ' ' {
+				buf = append(buf, '\ufffd')
+			}
+			if len(buf) < len(want) && want[len(buf)] == ' ' {
+				buf = append(buf, ' ')
+			}
+			continue
+		}
+		buf = append(buf, []rune(k.K)...)
+	}
+	return buf
+}
+
 // GradeResult is the correctness breakdown of a reconstructed run.
 type GradeResult struct {
 	Correct   int
@@ -124,7 +150,7 @@ type GradeResult struct {
 // Grade compares the reconstructed final text to the prompt position-by-position.
 // Characters beyond the prompt length count as incorrect (overtyping).
 func Grade(prompt string, ks []Keystroke) GradeResult {
-	typed := []rune(Reconstruct(ks))
+	typed := reconstructPrompt(prompt, ks)
 	want := []rune(prompt)
 	var correct, incorrect int
 	for i, r := range typed {
@@ -247,7 +273,7 @@ func Behavioral(prompt string, ks []Keystroke, durationMs int64) BehaviorScore {
 		}
 	}
 
-	typedLen := len([]rune(Reconstruct(ks)))
+	typedLen := Grade(prompt, ks).TypedLen
 	if typedLen > 0 && durationMs > 0 {
 		msPerChar := float64(durationMs) / float64(typedLen)
 		if msPerChar >= EliteBandLow && msPerChar <= EliteBandHigh {
@@ -279,7 +305,7 @@ func Behavioral(prompt string, ks []Keystroke, durationMs int64) BehaviorScore {
 			rz := math.Abs(runsZScore(ordered))
 			sk := skewness(iv)
 			noStructure := ratio < DigraphFRatioFloor
-			memoryless := r1 < SerialAutocorrCeiling // robust serial-dependence gate
+			memoryless := r1 < SerialAutocorrCeiling   // robust serial-dependence gate
 			humanClustered := rz >= SerialRunsZCeiling // one-sided human veto only
 			flatShape := sk < ShapeSkewFloor
 			if noStructure && memoryless && flatShape && !humanClustered {

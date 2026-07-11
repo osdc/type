@@ -249,6 +249,30 @@ func TestGradeCountsCorrectAndErrors(t *testing.T) {
 	}
 }
 
+func TestGradeExpandsWordSkip(t *testing.T) {
+	ks := []Keystroke{{K: "h", T: 1}, {K: SkipWordKey, T: 2}, {K: "w", T: 3}}
+	g := Grade("hello world", ks)
+	if g.Correct != 3 || g.Incorrect != 4 || g.TypedLen != 7 {
+		t.Fatalf("Grade = %+v", g)
+	}
+}
+
+func TestGradeExpandsFinalWordSkip(t *testing.T) {
+	ks := []Keystroke{{K: "h", T: 1}, {K: "i", T: 2}, {K: " ", T: 3}, {K: SkipWordKey, T: 4}}
+	g := Grade("hi there", ks)
+	if g.Correct != 3 || g.Incorrect != 5 || g.TypedLen != 8 {
+		t.Fatalf("Grade = %+v", g)
+	}
+}
+
+func TestGradeBackspaceAfterSkip(t *testing.T) {
+	ks := []Keystroke{{K: SkipWordKey, T: 1}, {K: "\b", T: 2}, {K: "x", T: 3}}
+	g := Grade("hello world", ks)
+	if g.Correct != 0 || g.Incorrect != 6 || g.TypedLen != 6 {
+		t.Fatalf("Grade = %+v", g)
+	}
+}
+
 func TestGateAcceptsHumanRun(t *testing.T) {
 	prompt := "the quick brown fox jumps over the lazy dog"
 	ks := humanLike(prompt, 120) // ~120ms/key, well within human range

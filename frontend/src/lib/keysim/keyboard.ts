@@ -1,247 +1,281 @@
 import * as THREE from 'three';
-import type { Mesh, Scene, WebGLRenderer, PerspectiveCamera, Geometry, Face3 } from 'three';
 import layoutData from './config/layout_100.json';
 import keymapData from './config/keymap_100.json';
-import legendData from './config/cherry.json';
+import legends from './config/cherry.json';
 import qmkCodes from './config/qmk_codes.json';
-import groupsData from './config/groups.json';
+import groups from './config/groups.json';
+import modernDolch from './config/modern_dolch.json';
+import albedoUrl from './assets/brushed-metal_albedo-512.png';
+import roughnessUrl from './assets/brushed-metal_roughness-512.png';
+import aoUrl from './assets/brushed-metal_ao-512.png';
+import keyShadowUrl from './assets/shadow-key-noise.png';
+import boardShadowUrl from './assets/shadow-100.png';
+import legendsFontUrl from './assets/legends.ttf';
 
-interface KeyDef {
-	x: number; y: number; w?: number; h?: number;
-}
-
-interface KeyState {
-	mesh: Mesh;
-	code: string;
-	state: number;
-}
-
-const GUTTER = 0.08;
-const KEY_HEIGHT = 0.5;
-const PRESS_DIST = 0.18;
-const PRESS_VEL = 0.06;
-const RELEASE_VEL = 0.08;
-const STATE_IDLE = 0;
-const STATE_PRESSING = 1;
-const STATE_RELEASING = 2;
-const STATE_PRESSED = 3;
-
-const layout = (layoutData as any).layouts.LAYOUT.layout as KeyDef[];
-const keymap = (keymapData as any).layers[0] as string[];
-const legends = (legendData as any);
-const groups = groupsData as any;
-
-function legendChar(code: string): string {
-	let ch = legends.chars[code] || '';
-	if (legends.encoded && ch.length > 1) {
-		ch = String.fromCharCode(parseInt(ch, 16));
-	}
-	if (code === 'KC_BSPC') {
-		let bsiso = legends.chars['KC_BSISO'];
-		if (bsiso) {
-			ch = legends.encoded ? String.fromCharCode(parseInt(bsiso, 16)) : bsiso;
-		}
-	}
-	return ch;
-}
-
-function isMod(code: string): boolean {
-	return groups.mods?.includes(code) ?? false;
-}
-
-function makeKeyGeometry(w: number, h: number): Geometry {
-	const geo = new THREE.BoxGeometry(w, KEY_HEIGHT, h);
-	const faces = geo.faces as Face3[];
-	for (let i = 0; i < faces.length; i++) {
-		faces[i].materialIndex = (i >= 4 && i <= 5) ? 1 : 0;
-	}
-	return geo;
-}
-
-function createLegendTexture(code: string, kw: number, kh: number, bg: string, fg: string): THREE.CanvasTexture {
-	const pxPerU = 80;
-	const cw = Math.max(pxPerU * kw, 20);
-	const ch = Math.max(pxPerU * kh, 20);
-	const canvas = document.createElement('canvas');
-	canvas.width = cw;
-	canvas.height = ch;
-	const ctx = canvas.getContext('2d')!;
-
-	ctx.fillStyle = bg;
-	ctx.fillRect(0, 0, cw, ch);
-
-	const gradient = ctx.createLinearGradient(0, 0, 0, ch);
-	gradient.addColorStop(0, 'rgba(255,255,255,0.1)');
-	gradient.addColorStop(0.4, 'rgba(255,255,255,0)');
-	gradient.addColorStop(0.6, 'rgba(0,0,0,0)');
-	gradient.addColorStop(1, 'rgba(0,0,0,0.15)');
-	ctx.fillStyle = gradient;
-	ctx.fillRect(0, 0, cw, ch);
-
-	const txt = legendChar(code);
-	if (txt) {
-		const fontSize = Math.min(pxPerU * 0.5, ch * 0.5);
-		ctx.font = `600 ${fontSize}px legends, sans-serif`;
-		ctx.textAlign = 'center';
-		ctx.textBaseline = 'middle';
-		ctx.fillStyle = fg;
-		ctx.fillText(txt, cw / 2, ch / 2);
-	}
-
-	const tex = new THREE.CanvasTexture(canvas);
-	tex.minFilter = THREE.LinearFilter;
-	return tex;
-}
+interface KeyDef { x: number; y: number; w?: number; h?: number; row?: number }
+interface KeyState { mesh: THREE.Mesh; code: string; state: number; w: number; h: number; background: string; foreground: string; timer?: number }
 
 export interface KeyboardHandle {
 	press(eventCode: string): void;
 	release(eventCode: string): void;
+	highlight(eventCode: string, durationMs?: number): void;
 	destroy(): void;
 }
 
-export function initKeyboard(container: HTMLElement, heightPx?: number): KeyboardHandle {
+const layout = (layoutData as { layouts: { LAYOUT: { layout: KeyDef[] } }; width: number; height: number }).layouts.LAYOUT.layout;
+const keymap = (keymapData as { layers: string[][] }).layers[0];
+const legendChars = (legends as { chars: Record<string, string> }).chars;
+const mods = new Set((groups as { mods: string[] }).mods);
+const colorway = (modernDolch as { swatches: Record<string, { background: string; color: string }> }).swatches;
+const overrides = (modernDolch as { override: Record<string, keyof typeof colorway> }).override;
+const INITIAL = 0;
+const PRESSED = 1;
+const UP = 2;
+const DOWN = 3;
+
+function capGeometry(w: number, h: number, row: number): THREE.Geometry {
+	const gutter = 0.05;
+	const corner = 0.05;
+	const inset = 0.15;
+	const topInset = 0.05;
+	const width = w - gutter;
+	const depth = h - gutter;
+	const geometry = new THREE.Geometry();
+	geometry.vertices.push(
+		new THREE.Vector3(0, 0, 0), new THREE.Vector3(width, 0, 0), new THREE.Vector3(width, 0, depth), new THREE.Vector3(0, 0, depth),
+		new THREE.Vector3(inset, 0.5, topInset + corner), new THREE.Vector3(inset + corner, 0.5, topInset),
+		new THREE.Vector3(width - inset - corner, 0.5, topInset), new THREE.Vector3(width - inset, 0.5, topInset + corner),
+		new THREE.Vector3(width - inset, 0.5, depth - inset - corner), new THREE.Vector3(width - inset - corner, 0.5, depth - inset),
+		new THREE.Vector3(inset + corner, 0.5, depth - inset), new THREE.Vector3(inset, 0.5, depth - inset - corner)
+	);
+	const faces = [[4, 7, 5], [7, 6, 5], [9, 11, 10], [9, 8, 11], [4, 11, 7], [8, 7, 11], [0, 4, 5], [1, 6, 7], [2, 8, 9], [3, 10, 11], [0, 5, 1], [1, 5, 6], [2, 7, 8], [2, 1, 7], [0, 3, 11], [0, 11, 4], [3, 2, 9], [3, 9, 10]];
+	faces.forEach(([a, b, c], index) => geometry.faces.push(new THREE.Face3(a, b, c, undefined, undefined, index < 6 ? 3 : 2)));
+	const uv = (a: number, b: number, c: number) => [new THREE.Vector2(a, b), new THREE.Vector2(c, b), new THREE.Vector2(a, c)];
+	geometry.faceVertexUvs[0] = [uv(0, 1 - corner, 1), uv(1, 1 - corner, 1), uv(1 - corner, 0, corner), uv(1 - corner, 0, corner), uv(0, 1 - corner, 1), uv(1, corner, 1)];
+	while (geometry.faceVertexUvs[0].length < faces.length) geometry.faceVertexUvs[0].push(uv(0, 0, 1));
+	if (row === 1) geometry.vertices.slice(4).forEach((v) => { v.y += 0.05; });
+	if (row === 2 && h !== 2) geometry.vertices.slice(4).forEach((v, index) => { if (index < 8) v.y -= 0.1; });
+	if (row === 3 && h !== 2) { geometry.vertices.slice(4).forEach((v, index) => { if (index < 8) v.y -= 0.1; }); geometry.rotateX(-0.1); geometry.translate(0, -0.1, 0); }
+	if (row === 4 && h !== 2) { geometry.rotateX(-0.2); geometry.translate(0, -0.19, 0); }
+	geometry.computeFaceNormals();
+	geometry.computeVertexNormals();
+	return geometry;
+}
+
+function keyTexture(code: string, w: number, h: number, background: string, foreground: string): THREE.CanvasTexture {
+	const scale = 128;
+	const canvas = document.createElement('canvas');
+	canvas.width = Math.max(1, Math.round(w * scale));
+	canvas.height = Math.max(1, Math.round(h * scale));
+	const context = canvas.getContext('2d');
+	if (!context) throw new Error('Unable to create key texture');
+	context.fillStyle = background;
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	const curve = context.createLinearGradient(0, 0, canvas.width, 0);
+	curve.addColorStop(0, 'rgba(255,255,255,.2)');
+	curve.addColorStop(.4, 'rgba(255,255,255,0)');
+	curve.addColorStop(.6, 'rgba(0,0,0,0)');
+	curve.addColorStop(1, 'rgba(0,0,0,.15)');
+	context.fillStyle = curve;
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	const shine = context.createLinearGradient(0, 0, 0, canvas.height);
+	shine.addColorStop(0, 'rgba(255,255,255,0)');
+	shine.addColorStop(.5, 'rgba(255,255,255,.12)');
+	shine.addColorStop(.85, 'rgba(255,255,255,.35)');
+	shine.addColorStop(1, 'rgba(255,255,255,0)');
+	context.fillStyle = shine;
+	context.fillRect(canvas.width * .96, 0, canvas.width, canvas.height);
+	let character = legendChars[code] || '';
+	if (code === 'KC_BSPC' && w <= 1) character = legendChars.KC_BSISO;
+	if (code === 'KC_ENT' && w <= 1) character = legendChars.KC_ENISO;
+	if (character.length > 1) character = String.fromCharCode(parseInt(character, 16));
+	context.font = `80px legends, sans-serif`;
+	context.fillStyle = foreground;
+	context.textAlign = 'left';
+	context.textBaseline = 'alphabetic';
+	context.fillText(character, 20, 80 + (/^KC_[A-Z]$/.test(code) ? 25 : 0));
+	const texture = new THREE.CanvasTexture(canvas);
+	texture.minFilter = THREE.NearestMipmapNearestFilter;
+	texture.needsUpdate = true;
+	return texture;
+}
+
+function square(x: number, y: number, w: number, h: number): THREE.Path {
+	const path = new THREE.Path();
+	path.moveTo(x - .05, y - .05); path.lineTo(x + w + .05, y - .05); path.lineTo(x + w + .05, y + h + .05); path.lineTo(x - .05, y + h + .05); path.lineTo(x - .05, y - .05);
+	return path;
+}
+
+function arrows(x: number, y: number): THREE.Path {
+	const path = new THREE.Path();
+	path.moveTo(x - .05, y + .05); path.lineTo(x - .05, y - 1.05); path.lineTo(x + .95, y - 1.05); path.lineTo(x + .95, y - .05); path.lineTo(x + 2.05, y - .05); path.lineTo(x + 2.05, y + .95); path.lineTo(x - .05, y + .95); path.lineTo(x - .05, y + .05);
+	return path;
+}
+
+function caseMesh(textures: THREE.Texture[]): THREE.Mesh {
+	const bezel = .25;
+	const width = (layoutData as { width: number }).width + bezel * 2;
+	const depth = (layoutData as { height: number }).height + bezel * 2;
+	const shape = new THREE.Shape();
+	shape.moveTo(0, 0); shape.lineTo(width, 0); shape.lineTo(width, depth); shape.lineTo(0, depth); shape.lineTo(0, 0);
+	shape.holes = [square(bezel, bezel, 1, 1), square(bezel + 2, bezel, 4, 1), square(bezel + 6.5, bezel, 4, 1), square(bezel + 11, bezel, 4, 1), square(bezel + 15.25, bezel + 1.25, 3, 2), arrows(bezel + 15.25, bezel + 6.2), square(bezel, bezel + 1.25, 15, 5), square(bezel + 18.5, bezel + 1.25, 4, 5)];
+	const geometry = new THREE.ExtrudeGeometry(shape, { depth: 1, steps: 1, bevelEnabled: true, bevelSize: .04, bevelThickness: .04, bevelSegments: 1 });
+	geometry.vertices.forEach((vertex) => { if (vertex.z > .5 && vertex.y < .7) vertex.z += .67; });
+	geometry.faces.forEach((face) => { face.materialIndex = face.normal.z ? 0 : 1; });
+	const [albedo, roughness, ao, shadow] = textures;
+	const top = new THREE.MeshPhysicalMaterial({ color: '#c5c7c8', map: albedo, roughnessMap: roughness, aoMap: ao, metalness: .4, aoMapIntensity: .4, envMapIntensity: .1 } as any);
+	const side = new THREE.MeshPhysicalMaterial({ color: '#c5c7c8', map: albedo, roughnessMap: roughness, aoMap: shadow, metalness: .4, aoMapIntensity: .6 } as any);
+	const mesh = new THREE.Mesh(geometry, [top, side]);
+	mesh.rotation.x = Math.PI / 2;
+	mesh.position.set(-bezel, 0, -bezel);
+	return mesh;
+}
+
+export function initKeyboard(container: HTMLElement): KeyboardHandle {
+	let disposed = false;
+	let frame = 0;
+	let previous = performance.now();
 	const keys: KeyState[] = [];
-
-	const w = container.clientWidth || 600;
-	const h = heightPx || container.clientHeight || 280;
-
-	const scene: Scene = new THREE.Scene();
-	const camera: PerspectiveCamera = new THREE.PerspectiveCamera(48, w / h, 1, 100);
-	camera.position.set(0, 10, 14);
-	camera.lookAt(0, -2.5, 0);
-
-	const renderer: WebGLRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-	renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-	renderer.setSize(w, h);
-	renderer.setClearColor(0x000000, 0);
-	container.appendChild(renderer.domElement);
-
-	const ambient = new THREE.AmbientLight(0xffffff, 0.55);
-	scene.add(ambient);
-
-	const primary = new THREE.DirectionalLight(0xeeeeee, 0.7);
-	primary.position.set(5, 12, 10);
-	scene.add(primary);
-
-	const fill = new THREE.DirectionalLight(0xffffff, 0.2);
-	fill.position.set(-3, 2, -8);
-	scene.add(fill);
-
-	const layoutW = (layoutData as any).width || 22.5;
-	const layoutD = (layoutData as any).height || 6.25;
-
-	const caseMat = new THREE.MeshStandardMaterial({
-		color: 0x1a1a1a,
-		roughness: 0.7,
-		metalness: 0.05,
-	});
-	const caseGeo = new THREE.BoxGeometry(layoutW + 1.4, 0.2, layoutD + 1.0);
-	const caseMesh: Mesh = new THREE.Mesh(caseGeo, caseMat);
-	caseMesh.position.set(layoutW / 2 - 0.4, -0.1, layoutD / 2 - 0.4);
-	scene.add(caseMesh);
-
-	const baseBg = '#2c2c2c';
-	const modBg = '#3a3a3a';
-	const accentBg = '#c93c3c';
-	const fgColor = '#e0e0e0';
-
-	const overrideBg: Record<string, string> = { 'KC_ESC': accentBg };
-
-	const codeMap = new Map<string, KeyState[]>();
-
-	for (let i = 0; i < layout.length && i < keymap.length; i++) {
-		const pos = layout[i];
-		const code = keymap[i];
-		if (!code) continue;
-
-		const kw = (pos.w || 1) - GUTTER;
-		const kh = (pos.h || 1) - GUTTER;
-		const bg = overrideBg[code] || (isMod(code) ? modBg : baseBg);
-
-		const tex = createLegendTexture(code, kw, kh, bg, fgColor);
-		const topMat = new THREE.MeshLambertMaterial({ map: tex });
-		const sideMat = new THREE.MeshStandardMaterial({
-			color: bg,
-			roughness: 0.4,
-			metalness: 0.05,
-		});
-
-		const geo = makeKeyGeometry(kw, kh);
-		const mesh: Mesh = new THREE.Mesh(geo, [sideMat, topMat]);
-		mesh.position.set(pos.x + kw / 2, KEY_HEIGHT / 2, pos.y + kh / 2);
-		scene.add(mesh);
-
-		const ks: KeyState = { mesh, code, state: STATE_IDLE };
-		keys.push(ks);
-
-		let arr = codeMap.get(code);
-		if (!arr) { arr = []; codeMap.set(code, arr); }
-		arr.push(ks);
-	}
-
-	function press(eventCode: string) {
-		const qmkCode = (qmkCodes as Record<string, string>)[eventCode];
-		if (!qmkCode) return;
-		const arr = codeMap.get(qmkCode);
-		if (!arr) return;
-		for (const k of arr) {
-			if (k.state === STATE_IDLE || k.state === STATE_RELEASING) {
-				k.state = STATE_PRESSING;
-			}
+	const keyByCode = new Map<string, KeyState[]>();
+	const loader = new THREE.TextureLoader();
+	const textures: THREE.Texture[] = [];
+	try {
+		if (!('WebGLRenderingContext' in window)) throw new Error('WebGL is unavailable');
+		const scene = new THREE.Scene();
+		const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, logarithmicDepthBuffer: true });
+		renderer.setClearColor(0x000000, 0);
+		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+		container.appendChild(renderer.domElement);
+		const camera = new THREE.PerspectiveCamera(60, 1, 1, 1000);
+		camera.position.set(0, 15, 15);
+		camera.lookAt(0, 0, 0);
+		scene.add(new THREE.AmbientLight(0xffffff, .5));
+		const primary = new THREE.DirectionalLight(0xdddddd, .7); primary.position.set(5, 10, 10); scene.add(primary);
+		const secondary = new THREE.DirectionalLight(0xffffff, .2); secondary.position.set(-4, 3, -10); scene.add(secondary);
+		const board = new THREE.Group();
+		board.rotation.x = THREE.MathUtils.degToRad(6);
+		board.position.set(-(layoutData as { width: number }).width / 2, Math.sin(THREE.MathUtils.degToRad(6)) * 6.75 + 1, 0);
+		scene.add(board);
+		const load = (url: string, repeat = false) => {
+			const texture = loader.load(url);
+			if (repeat) { texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.RepeatWrapping; texture.repeat.set(.1, .1); texture.rotation = Math.PI / 2; }
+			textures.push(texture);
+			return texture;
+		};
+		const albedo = load(albedoUrl, true);
+		const roughness = load(roughnessUrl, true);
+		const ao = load(aoUrl, true);
+		const keyShadow = load(keyShadowUrl);
+		board.add(caseMesh([albedo, roughness, ao, keyShadow]));
+		const plate = new THREE.Mesh(new THREE.PlaneGeometry((layoutData as { width: number }).width, (layoutData as { height: number }).height), new THREE.MeshLambertMaterial({ color: 0x080808 }));
+		plate.rotation.x = -Math.PI / 2;
+		plate.position.set((layoutData as { width: number }).width / 2, -.5, (layoutData as { height: number }).height / 2);
+		board.add(plate);
+		const shadowTexture = load(boardShadowUrl);
+		const shadow = new THREE.Mesh(new THREE.PlaneGeometry(32, 31.5), new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true }));
+		shadow.rotation.x = -Math.PI / 2;
+		shadow.position.set(0, .01, 3);
+		scene.add(shadow);
+		for (let index = 0; index < layout.length; index += 1) {
+			const def = layout[index];
+			const code = keymap[index];
+			if (!code) continue;
+			const width = def.w || 1;
+			const height = def.h || 1;
+			const swatch = colorway[overrides[code] || (mods.has(code) ? 'mods' : 'base')];
+			const active = { background: '#2fa658', color: '#effff3' };
+			const baseTexture = keyTexture(code, width, height, swatch.background, swatch.color);
+			const activeTexture = keyTexture(code, width, height, active.background, active.color);
+			textures.push(baseTexture, activeTexture);
+			const materials = [new THREE.MeshStandardMaterial({ color: active.background, aoMap: keyShadow, aoMapIntensity: .4 }), new THREE.MeshLambertMaterial({ map: activeTexture }), new THREE.MeshStandardMaterial({ color: swatch.background, aoMap: keyShadow, aoMapIntensity: .4 }), new THREE.MeshLambertMaterial({ map: baseTexture })];
+			const row = Math.min(4, Math.max(1, Math.floor(def.y) || 1));
+			const mesh = new THREE.Mesh(capGeometry(width, height, row), materials);
+			mesh.position.set(def.x, -.05, def.y);
+			board.add(mesh);
+			const state: KeyState = { mesh, code, state: INITIAL, w: width, h: height, background: swatch.background, foreground: swatch.color };
+			keys.push(state);
+			const duplicates = keyByCode.get(code) || [];
+			duplicates.push(state);
+			keyByCode.set(code, duplicates);
 		}
-	}
-
-	function release(eventCode: string) {
-		const qmkCode = (qmkCodes as Record<string, string>)[eventCode];
-		if (!qmkCode) return;
-		const arr = codeMap.get(qmkCode);
-		if (!arr) return;
-		for (const k of arr) {
-			if (k.state === STATE_PRESSING || k.state === STATE_PRESSED) {
-				k.state = STATE_RELEASING;
+		void (async () => {
+			try {
+				const face = new FontFace('legends', `url(${legendsFontUrl})`);
+				await face.load();
+				document.fonts.add(face);
+				keys.forEach((key) => {
+					const material = key.mesh.material as THREE.Material[];
+					const base = keyTexture(key.code, key.w, key.h, key.background, key.foreground);
+					const active = keyTexture(key.code, key.w, key.h, '#2fa658', '#effff3');
+					const oldBase = (material[3] as THREE.MeshLambertMaterial).map;
+					const oldActive = (material[1] as THREE.MeshLambertMaterial).map;
+					(material[3] as THREE.MeshLambertMaterial).map = base;
+					(material[1] as THREE.MeshLambertMaterial).map = active;
+					oldBase?.dispose();
+					oldActive?.dispose();
+					textures.push(base, active);
+				});
+			} catch {}
+		})();
+		const resize = () => {
+			const width = Math.max(1, container.clientWidth);
+			const height = Math.max(1, container.clientHeight);
+			camera.aspect = width / height;
+			camera.updateProjectionMatrix();
+			renderer.setSize(width, height, false);
+		};
+		const observer = new ResizeObserver(resize);
+		observer.observe(container);
+		resize();
+		const setState = (eventCode: string, state: number) => {
+			const code = (qmkCodes as Record<string, string>)[eventCode] || eventCode;
+			keyByCode.get(code)?.forEach((key) => { key.state = state; });
+		};
+		const release = (eventCode: string) => setState(eventCode, UP);
+		const press = (eventCode: string) => setState(eventCode, DOWN);
+		const highlight = (eventCode: string, durationMs = 150) => {
+			const code = (qmkCodes as Record<string, string>)[eventCode] || eventCode;
+			keyByCode.get(code)?.forEach((key) => {
+				if (key.timer) window.clearTimeout(key.timer);
+				key.state = DOWN;
+				key.timer = window.setTimeout(() => { if (!disposed) key.state = UP; }, Math.max(0, durationMs));
+			});
+		};
+		const animate = (now: number) => {
+			if (disposed) return;
+			const delta = Math.min(50, now - previous) / 16.6667;
+			previous = now;
+			keys.forEach((key) => {
+				const materials = key.mesh.material as THREE.Material[];
+				if (key.state === DOWN) { key.mesh.position.y = Math.max(-.3, key.mesh.position.y - .1 * delta); if (key.mesh.position.y <= -.3) key.state = PRESSED; }
+				if (key.state === UP) { key.mesh.position.y = Math.min(-.05, key.mesh.position.y + .1 * delta); if (key.mesh.position.y >= -.05) key.state = INITIAL; }
+				const active = key.state !== INITIAL;
+				(key.mesh.geometry as THREE.Geometry).faces.forEach((face: THREE.Face3, index: number) => { face.materialIndex = index < 6 ? (active ? 1 : 3) : (active ? 0 : 2); });
+				(key.mesh.geometry as any).groupsNeedUpdate = true;
+				materials.forEach((material) => { material.needsUpdate = true; });
+			});
+			try { renderer.render(scene, camera); } catch { return; }
+			frame = requestAnimationFrame(animate);
+		};
+		frame = requestAnimationFrame(animate);
+		return {
+			press,
+			release,
+			highlight,
+			destroy() {
+				if (disposed) return;
+				disposed = true;
+				cancelAnimationFrame(frame);
+				observer.disconnect();
+				keys.forEach((key) => { if (key.timer) window.clearTimeout(key.timer); });
+				scene.traverse((object) => { const mesh = object as THREE.Mesh; if (mesh.geometry) mesh.geometry.dispose(); if (mesh.material) (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((material) => material.dispose()); });
+				textures.forEach((texture) => texture.dispose());
+				renderer.dispose();
+				renderer.domElement.remove();
 			}
-		}
+		};
+	} catch (error) {
+		console.error('KeySim keyboard initialization failed', error);
+		return { press() {}, release() {}, highlight() {}, destroy() {} };
 	}
-
-	let running = true;
-	function animate() {
-		if (!running) return;
-		requestAnimationFrame(animate);
-		for (const k of keys) {
-			const y = k.mesh.position.y;
-			if (k.state === STATE_PRESSING) {
-				if (y <= -PRESS_DIST) {
-					k.mesh.position.y = -PRESS_DIST;
-					k.state = STATE_PRESSED;
-				} else {
-					k.mesh.position.y = y - PRESS_VEL;
-				}
-			} else if (k.state === STATE_RELEASING) {
-				if (y >= 0) {
-					k.mesh.position.y = 0;
-					k.state = STATE_IDLE;
-				} else {
-					k.mesh.position.y = y + RELEASE_VEL;
-				}
-			}
-		}
-		renderer.render(scene, camera);
-	}
-	animate();
-
-	function destroy() {
-		running = false;
-		for (const k of keys) {
-			scene.remove(k.mesh);
-			k.mesh.geometry?.dispose();
-			if (Array.isArray(k.mesh.material)) {
-				for (const m of k.mesh.material) { m.dispose(); if ((m as any).map) (m as any).map.dispose(); }
-			} else {
-				k.mesh.material?.dispose();
-			}
-		}
-		renderer.dispose();
-	}
-
-	return { press, release, destroy };
 }
