@@ -145,6 +145,40 @@ export interface LeaderboardResponse {
 	entries: LeaderboardEntry[];
 }
 
+export interface AttemptKeystroke {
+	k: string;
+	t: number;
+}
+
+export interface AttemptArrival {
+	seq: number;
+	clientMaxT: number;
+	serverElapsedMs: number;
+	ok: boolean;
+}
+
+export interface AttemptAnalytics {
+	attemptId: string;
+	competitionId: string;
+	mode: Mode;
+	prompt: string;
+	wpm: number;
+	accuracy: number;
+	score: number;
+	verdict: string;
+	reasons: string[];
+	anticheatScore: number;
+	startedAt: string;
+	committedAt: string | null;
+	auditAvailable: boolean;
+	correctChars: number;
+	incorrectChars: number;
+	typedChars: number;
+	durationMs: number;
+	keystrokes: AttemptKeystroke[];
+	arrivals: AttemptArrival[];
+}
+
 export interface FlaggedAttempt {
 	attemptId: string;
 	playerId: string;

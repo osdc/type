@@ -37,6 +37,7 @@ type Querier interface {
 	GetAttempt(ctx context.Context, id string) (Attempt, error)
 	GetAttemptByIdempotency(ctx context.Context, arg GetAttemptByIdempotencyParams) (Attempt, error)
 	GetAttemptForCompetition(ctx context.Context, arg GetAttemptForCompetitionParams) (Attempt, error)
+	GetCommittedAttemptAnalytics(ctx context.Context, arg GetCommittedAttemptAnalyticsParams) (GetCommittedAttemptAnalyticsRow, error)
 	GetCompetition(ctx context.Context, id string) (Competition, error)
 	GetCompetitionByJoinCode(ctx context.Context, joinCode string) (Competition, error)
 	// organizer_name uses the live players.display_name (see ListPublicCompetitions).

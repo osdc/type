@@ -168,6 +168,52 @@ func (q *Queries) GetAttemptForCompetition(ctx context.Context, arg GetAttemptFo
 	return i, err
 }
 
+const getCommittedAttemptAnalytics = `-- name: GetCommittedAttemptAnalytics :one
+SELECT a.id, a.enrollment_id, a.competition_id, a.player_id, a.prompt_id, a.heat_id, a.state, a.wpm, a.accuracy, a.score, a.verdict, a.anticheat_score, a.held, a.started_at, a.committed_at, a.idempotency_key, p.text AS prompt_text
+FROM attempts a
+JOIN prompts p ON p.id = a.prompt_id
+WHERE a.id = $1
+  AND a.player_id = $2
+  AND a.competition_id = $3
+  AND a.state = 'committed'
+`
+
+type GetCommittedAttemptAnalyticsParams struct {
+	ID            string `json:"id"`
+	PlayerID      string `json:"player_id"`
+	CompetitionID string `json:"competition_id"`
+}
+
+type GetCommittedAttemptAnalyticsRow struct {
+	Attempt    Attempt `json:"attempt"`
+	PromptText string  `json:"prompt_text"`
+}
+
+func (q *Queries) GetCommittedAttemptAnalytics(ctx context.Context, arg GetCommittedAttemptAnalyticsParams) (GetCommittedAttemptAnalyticsRow, error) {
+	row := q.db.QueryRow(ctx, getCommittedAttemptAnalytics, arg.ID, arg.PlayerID, arg.CompetitionID)
+	var i GetCommittedAttemptAnalyticsRow
+	err := row.Scan(
+		&i.Attempt.ID,
+		&i.Attempt.EnrollmentID,
+		&i.Attempt.CompetitionID,
+		&i.Attempt.PlayerID,
+		&i.Attempt.PromptID,
+		&i.Attempt.HeatID,
+		&i.Attempt.State,
+		&i.Attempt.Wpm,
+		&i.Attempt.Accuracy,
+		&i.Attempt.Score,
+		&i.Attempt.Verdict,
+		&i.Attempt.AnticheatScore,
+		&i.Attempt.Held,
+		&i.Attempt.StartedAt,
+		&i.Attempt.CommittedAt,
+		&i.Attempt.IdempotencyKey,
+		&i.PromptText,
+	)
+	return i, err
+}
+
 const insertReservedAttempt = `-- name: InsertReservedAttempt :one
 INSERT INTO attempts (id, enrollment_id, competition_id, player_id, idempotency_key, state)
 VALUES ($1, $2, $3, $4, $5, 'reserved')

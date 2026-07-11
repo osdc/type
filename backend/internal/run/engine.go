@@ -144,7 +144,7 @@ func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) 
 			sess = s
 			c.send(RaceMessage{
 				Type: MsgRace, RaceID: s.raceID, Prompt: s.promptText,
-				StartsAt: s.startMs, DurationMs: raceDurationMs(s.comp), Mode: s.comp.Mode,
+				StartsAt: s.startMs, DurationMs: RaceDurationMs(s.comp), Mode: s.comp.Mode,
 			}, true)
 
 		case MsgKeys:
@@ -282,7 +282,7 @@ func (e *Engine) ingest(ctx context.Context, s *session, msg ClientMessage) stri
 
 // finish grades, commits, stores the audit stream, and returns the result.
 func (e *Engine) finish(_ context.Context, player Player, s *session) ResultMessage {
-	g := GradeRun(s.promptText, s.ks, s.envelopeOK, s.comp.AccuracyFloor, raceDurationMs(s.comp))
+	g := GradeRun(s.promptText, s.ks, s.envelopeOK, s.comp.AccuracyFloor, RaceDurationMs(s.comp))
 
 	if !s.creditConsumed {
 		if err := e.enroll.ConsumeCredit(context.Background(), s.enrollmentID); err != nil {
@@ -362,9 +362,7 @@ var (
 
 func nowMs() int64 { return time.Now().UnixMilli() }
 
-// raceDurationMs returns the fixed run length in milliseconds for time-mode
-// competitions, or 0 for fixed-words mode (which ends when the prompt is typed).
-func raceDurationMs(comp sqlc.Competition) int64 {
+func RaceDurationMs(comp sqlc.Competition) int64 {
 	if comp.PromptLengthType == competition.LengthTime {
 		return int64(comp.PromptLengthValue) * 1000
 	}

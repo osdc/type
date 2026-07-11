@@ -11,6 +11,15 @@ SELECT * FROM attempts WHERE id = $1;
 -- name: GetAttemptForCompetition :one
 SELECT * FROM attempts WHERE id = $1 AND competition_id = $2;
 
+-- name: GetCommittedAttemptAnalytics :one
+SELECT sqlc.embed(a), p.text AS prompt_text
+FROM attempts a
+JOIN prompts p ON p.id = a.prompt_id
+WHERE a.id = $1
+  AND a.player_id = $2
+  AND a.competition_id = $3
+  AND a.state = 'committed';
+
 -- name: GetAttemptByIdempotency :one
 SELECT * FROM attempts WHERE enrollment_id = $1 AND idempotency_key = $2;
 

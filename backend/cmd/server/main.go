@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/osdc/type/internal/analytics"
 	"github.com/osdc/type/internal/api"
 	"github.com/osdc/type/internal/audit"
 	"github.com/osdc/type/internal/auth"
@@ -82,6 +83,7 @@ func main() {
 	promptSvc := prompt.NewService(queries)
 	enrollSvc := enrollment.NewService(pool, queries, rdb)
 	auditSvc := audit.NewService(queries)
+	analyticsSvc := analytics.NewService(queries, auditSvc)
 
 	// Lifecycle scheduler: auto-open/close timed competitions.
 	scheduler := competition.NewScheduler(queries, compSvc, 5*time.Second)
@@ -113,6 +115,7 @@ func main() {
 		Leaderboard:  leaderboardSvc,
 		Review:       reviewSvc,
 		Settings:     settingsSvc,
+		Analytics:    analyticsSvc,
 		Queries:      queries,
 	})
 

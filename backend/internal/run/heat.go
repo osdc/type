@@ -169,7 +169,7 @@ func (h *heat) start(ctx context.Context) {
 		_ = h.mgr.q.SetAttemptPrompt(ctx, sqlc.SetAttemptPromptParams{ID: mem.attemptID, PromptID: &pid})
 		mem.c.send(RaceMessage{
 			Type: MsgRace, RaceID: mem.attemptID, Prompt: p.Text,
-			StartsAt: startsAt, DurationMs: raceDurationMs(h.comp), Mode: h.comp.Mode,
+			StartsAt: startsAt, DurationMs: RaceDurationMs(h.comp), Mode: h.comp.Mode,
 		}, true)
 	}
 
@@ -177,7 +177,7 @@ func (h *heat) start(ctx context.Context) {
 	// configured duration (plus a small grace for the final batch flush) rather
 	// than the generic max-race ceiling.
 	closeAfter := maxRace
-	if d := raceDurationMs(h.comp); d > 0 {
+	if d := RaceDurationMs(h.comp); d > 0 {
 		closeAfter = time.Duration(d)*time.Millisecond + 3*time.Second
 	}
 
@@ -294,7 +294,7 @@ func (m *HeatManager) finish(_ context.Context, mem *heatMember, h *heat) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	g := GradeRun(promptText, ks, envelopeOK, h.comp.AccuracyFloor, raceDurationMs(h.comp))
+	g := GradeRun(promptText, ks, envelopeOK, h.comp.AccuracyFloor, RaceDurationMs(h.comp))
 	heatID := h.id
 	verdict := g.Verdict
 	attempt, err := m.enroll.Commit(ctx, mem.attemptID, enrollment.CommitData{

@@ -341,6 +341,7 @@
 				<div><span class="big">{result.score}</span><span class="lbl">score</span></div>
 			</div>
 			<p class="verdict verdict-{result.verdict}">{result.verdict}</p>
+			<a class="analysis-link" href="/c/{data.code}/attempts/{result.raceId}">Analyze run →</a>
 		</div>
 	{/if}
 
@@ -462,6 +463,10 @@
 	}
 	.verdict-rejected {
 		color: var(--error);
+	}
+	.analysis-link {
+		display: inline-block;
+		margin-top: 0.25rem;
 	}
 	.big-btn {
 		font-size: 1.1rem;

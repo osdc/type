@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/go-chi/httprate"
 
+	"github.com/osdc/type/internal/analytics"
 	"github.com/osdc/type/internal/auth"
 	"github.com/osdc/type/internal/competition"
 	"github.com/osdc/type/internal/config"
@@ -38,6 +39,7 @@ type Deps struct {
 	Leaderboard  *leaderboard.Service
 	Review       *review.Service
 	Settings     *settings.Service
+	Analytics    *analytics.Service
 	Queries      *sqlc.Queries
 }
 
@@ -144,6 +146,7 @@ func NewRouter(d Deps) http.Handler {
 			r.With(codeLimit).Get("/c/{code}", d.handleGetCompetitionByCode)
 			r.With(codeLimit).Post("/c/{code}/enroll", d.handleEnroll)
 			r.With(leaderboardLimit).Get("/c/{code}/leaderboard", d.handleLeaderboard)
+			r.Get("/c/{code}/attempts/{attemptId}/analytics", d.handleAttemptAnalytics)
 		})
 	})
 

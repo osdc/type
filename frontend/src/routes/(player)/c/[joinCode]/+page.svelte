@@ -301,6 +301,7 @@
 			<p class="verdict verdict-{result.verdict}">
 				{result.verdict}{#if result.reasons?.length} — {result.reasons.join(', ')}{/if}
 			</p>
+			<a class="analysis-link" href="/c/{data.code}/attempts/{result.raceId}">Analyze run →</a>
 		</div>
 	{/if}
 
@@ -397,6 +398,10 @@
 	.verdict-rejected,
 	.verdict-error {
 		color: var(--error);
+	}
+	.analysis-link {
+		display: inline-block;
+		margin-top: 0.25rem;
 	}
 	.big-btn {
 		font-size: 1.1rem;
