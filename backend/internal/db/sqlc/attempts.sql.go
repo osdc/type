@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"time"
 )
 
 const commitAttempt = `-- name: CommitAttempt :one
@@ -214,6 +215,42 @@ func (q *Queries) GetCommittedAttemptAnalytics(ctx context.Context, arg GetCommi
 	return i, err
 }
 
+const getPublicPlayerAttemptStats = `-- name: GetPublicPlayerAttemptStats :one
+SELECT count(*)::bigint AS total_runs,
+       count(DISTINCT a.competition_id)::bigint AS competitions_played,
+       COALESCE(avg(a.wpm), 0)::float8 AS avg_wpm,
+       COALESCE(avg(a.accuracy), 0)::float8 AS avg_accuracy,
+       COALESCE(max(a.wpm), 0)::float8 AS best_wpm
+FROM attempts a
+JOIN competitions c ON c.id = a.competition_id
+WHERE a.player_id = $1
+  AND a.state = 'committed'
+  AND a.verdict = 'accepted'
+  AND c.visibility = 'public'
+  AND c.status IN ('open', 'closed', 'finalized')
+`
+
+type GetPublicPlayerAttemptStatsRow struct {
+	TotalRuns          int64   `json:"total_runs"`
+	CompetitionsPlayed int64   `json:"competitions_played"`
+	AvgWpm             float64 `json:"avg_wpm"`
+	AvgAccuracy        float64 `json:"avg_accuracy"`
+	BestWpm            float64 `json:"best_wpm"`
+}
+
+func (q *Queries) GetPublicPlayerAttemptStats(ctx context.Context, playerID string) (GetPublicPlayerAttemptStatsRow, error) {
+	row := q.db.QueryRow(ctx, getPublicPlayerAttemptStats, playerID)
+	var i GetPublicPlayerAttemptStatsRow
+	err := row.Scan(
+		&i.TotalRuns,
+		&i.CompetitionsPlayed,
+		&i.AvgWpm,
+		&i.AvgAccuracy,
+		&i.BestWpm,
+	)
+	return i, err
+}
+
 const insertReservedAttempt = `-- name: InsertReservedAttempt :one
 INSERT INTO attempts (id, enrollment_id, competition_id, player_id, idempotency_key, state)
 VALUES ($1, $2, $3, $4, $5, 'reserved')
@@ -335,6 +372,68 @@ func (q *Queries) ListEnrollmentsWithExcessAbandons(ctx context.Context, competi
 			&i.DisplayName,
 			&i.Abandons,
 			&i.AbandonRefundCap,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecentPublicPlayerAttempts = `-- name: ListRecentPublicPlayerAttempts :many
+SELECT a.id AS attempt_id,
+       c.name AS competition_name,
+       c.join_code,
+       a.wpm,
+       a.accuracy,
+       a.score,
+       a.committed_at
+FROM attempts a
+JOIN competitions c ON c.id = a.competition_id
+WHERE a.player_id = $1
+  AND a.state = 'committed'
+  AND a.verdict = 'accepted'
+  AND c.visibility = 'public'
+  AND c.status IN ('open', 'closed', 'finalized')
+ORDER BY a.committed_at DESC NULLS LAST
+LIMIT $2
+`
+
+type ListRecentPublicPlayerAttemptsParams struct {
+	PlayerID string `json:"player_id"`
+	Limit    int32  `json:"limit"`
+}
+
+type ListRecentPublicPlayerAttemptsRow struct {
+	AttemptID       string     `json:"attempt_id"`
+	CompetitionName string     `json:"competition_name"`
+	JoinCode        string     `json:"join_code"`
+	Wpm             *float64   `json:"wpm"`
+	Accuracy        *float64   `json:"accuracy"`
+	Score           *float64   `json:"score"`
+	CommittedAt     *time.Time `json:"committed_at"`
+}
+
+func (q *Queries) ListRecentPublicPlayerAttempts(ctx context.Context, arg ListRecentPublicPlayerAttemptsParams) ([]ListRecentPublicPlayerAttemptsRow, error) {
+	rows, err := q.db.Query(ctx, listRecentPublicPlayerAttempts, arg.PlayerID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecentPublicPlayerAttemptsRow{}
+	for rows.Next() {
+		var i ListRecentPublicPlayerAttemptsRow
+		if err := rows.Scan(
+			&i.AttemptID,
+			&i.CompetitionName,
+			&i.JoinCode,
+			&i.Wpm,
+			&i.Accuracy,
+			&i.Score,
+			&i.CommittedAt,
 		); err != nil {
 			return nil, err
 		}

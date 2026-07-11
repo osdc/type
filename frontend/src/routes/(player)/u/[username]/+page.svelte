@@ -4,6 +4,7 @@
 
 	let { data } = $props();
 	const p = $derived(data.profile);
+	const stats = $derived(data.stats);
 
 	const joined = $derived(
 		new Date(p.createdAt).toLocaleDateString(undefined, {
@@ -11,6 +12,14 @@
 			month: 'long'
 		})
 	);
+
+	function date(value: string) {
+		return new Date(value).toLocaleDateString(undefined, {
+			month: 'short',
+			day: 'numeric',
+			year: 'numeric'
+		});
+	}
 </script>
 
 <svelte:head><title>{p.displayName} (@{p.username}) · type</title></svelte:head>
@@ -35,9 +44,44 @@
 		</div>
 		<div class="card stat">
 			<span class="num">{data.competitionsPlayed}</span>
-			<span class="muted">Played</span>
+			<span class="muted">Public competitions</span>
+		</div>
+		<div class="card stat">
+			<span class="num">{stats.totalRuns}</span>
+			<span class="muted">Completed runs</span>
+		</div>
+		<div class="card stat">
+			<span class="num">{stats.avgWpm.toFixed(1)}</span>
+			<span class="muted">Average WPM</span>
+		</div>
+		<div class="card stat">
+			<span class="num">{stats.bestWpm.toFixed(1)}</span>
+			<span class="muted">Best WPM</span>
+		</div>
+		<div class="card stat">
+			<span class="num">{Math.round(stats.avgAccuracy * 100)}%</span>
+			<span class="muted">Average accuracy</span>
 		</div>
 	</div>
+
+	{#if data.recentAttempts.length > 0}
+		<section class="results">
+			<h2>Recent public results</h2>
+			<div class="result-list">
+				{#each data.recentAttempts as attempt (attempt.committedAt + attempt.competitionName)}
+					<a class="card result-row" href="/c/{attempt.joinCode}">
+						<div class="result-name">
+							<strong>{attempt.competitionName}</strong>
+							<span class="muted">{date(attempt.committedAt)}</span>
+						</div>
+						<div><strong>{attempt.wpm.toFixed(1)}</strong><span>WPM</span></div>
+						<div><strong>{Math.round(attempt.accuracy * 100)}%</strong><span>accuracy</span></div>
+						<div><strong>{attempt.score.toFixed(1)}</strong><span>score</span></div>
+					</a>
+				{/each}
+			</div>
+		</section>
+	{/if}
 
 	{#if data.competitions.length > 0}
 		<h2>Public competitions</h2>
@@ -92,7 +136,7 @@
 	}
 	.stats {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 160px));
+		grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 		gap: 1rem;
 	}
 	.stat {
@@ -109,6 +153,46 @@
 	h2 {
 		margin: 0;
 		font-size: 1.1rem;
+	}
+	.results {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+	.result-list {
+		display: grid;
+		gap: 0.5rem;
+	}
+	.result-row {
+		display: grid;
+		grid-template-columns: minmax(180px, 1fr) repeat(3, minmax(72px, auto));
+		align-items: center;
+		gap: 1rem;
+		padding: 0.85rem 1rem;
+		color: var(--text);
+	}
+	.result-row:hover {
+		text-decoration: none;
+	}
+	.result-row > div:not(.result-name) {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+	}
+	.result-row > div:not(.result-name) strong {
+		color: var(--accent);
+	}
+	.result-row > div:not(.result-name) span {
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+	.result-name {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+	}
+	.result-name span {
+		font-size: 0.8rem;
 	}
 	.grid {
 		list-style: none;
@@ -138,5 +222,20 @@
 	.meta {
 		margin: 0;
 		font-size: 0.85rem;
+	}
+	@media (max-width: 620px) {
+		.head {
+			align-items: flex-start;
+		}
+		.result-row {
+			grid-template-columns: repeat(3, 1fr);
+			gap: 0.6rem;
+		}
+		.result-name {
+			grid-column: 1 / -1;
+		}
+		.result-row > div:not(.result-name) {
+			align-items: flex-start;
+		}
 	}
 </style>

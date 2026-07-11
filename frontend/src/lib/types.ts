@@ -30,7 +30,25 @@ export interface ProfileResponse {
 	profile: PublicProfile;
 	competitionsHosted: number;
 	competitionsPlayed: number;
+	stats: ProfileStats;
+	recentAttempts: PublicAttempt[];
 	competitions: FeedCompetition[];
+}
+
+export interface ProfileStats {
+	totalRuns: number;
+	avgWpm: number;
+	avgAccuracy: number;
+	bestWpm: number;
+}
+
+export interface PublicAttempt {
+	competitionName: string;
+	joinCode: string;
+	wpm: number;
+	accuracy: number;
+	score: number;
+	committedAt: string;
 }
 
 export type Mode = 'heat' | 'individual';

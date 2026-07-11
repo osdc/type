@@ -53,6 +53,7 @@ type Querier interface {
 	GetPlayerByGitHubID(ctx context.Context, githubID int64) (Player, error)
 	GetPlayerByUsername(ctx context.Context, username string) (Player, error)
 	GetPrompt(ctx context.Context, id string) (Prompt, error)
+	GetPublicPlayerAttemptStats(ctx context.Context, playerID string) (GetPublicPlayerAttemptStatsRow, error)
 	GetRunAudit(ctx context.Context, attemptID string) (RunsAudit, error)
 	GetSetting(ctx context.Context, key string) (string, error)
 	InsertAdminAudit(ctx context.Context, arg InsertAdminAuditParams) error
@@ -79,6 +80,7 @@ type Querier interface {
 	ListPublicCompetitions(ctx context.Context, limit int32) ([]ListPublicCompetitionsRow, error)
 	// Public competitions hosted by a player, for their profile page.
 	ListPublicCompetitionsByGitHubID(ctx context.Context, githubID int64) ([]ListPublicCompetitionsByGitHubIDRow, error)
+	ListRecentPublicPlayerAttempts(ctx context.Context, arg ListRecentPublicPlayerAttemptsParams) ([]ListRecentPublicPlayerAttemptsRow, error)
 	// Draft/scheduled competitions whose start time has arrived.
 	ListScheduledToOpen(ctx context.Context) ([]Competition, error)
 	ListSettings(ctx context.Context) ([]ServerSetting, error)

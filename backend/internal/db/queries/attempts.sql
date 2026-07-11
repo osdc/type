@@ -48,6 +48,38 @@ SELECT * FROM attempts
 WHERE enrollment_id = $1 AND state = 'committed' AND held = false AND verdict != 'flagged'
 ORDER BY committed_at ASC;
 
+-- name: GetPublicPlayerAttemptStats :one
+SELECT count(*)::bigint AS total_runs,
+       count(DISTINCT a.competition_id)::bigint AS competitions_played,
+       COALESCE(avg(a.wpm), 0)::float8 AS avg_wpm,
+       COALESCE(avg(a.accuracy), 0)::float8 AS avg_accuracy,
+       COALESCE(max(a.wpm), 0)::float8 AS best_wpm
+FROM attempts a
+JOIN competitions c ON c.id = a.competition_id
+WHERE a.player_id = $1
+  AND a.state = 'committed'
+  AND a.verdict = 'accepted'
+  AND c.visibility = 'public'
+  AND c.status IN ('open', 'closed', 'finalized');
+
+-- name: ListRecentPublicPlayerAttempts :many
+SELECT a.id AS attempt_id,
+       c.name AS competition_name,
+       c.join_code,
+       a.wpm,
+       a.accuracy,
+       a.score,
+       a.committed_at
+FROM attempts a
+JOIN competitions c ON c.id = a.competition_id
+WHERE a.player_id = $1
+  AND a.state = 'committed'
+  AND a.verdict = 'accepted'
+  AND c.visibility = 'public'
+  AND c.status IN ('open', 'closed', 'finalized')
+ORDER BY a.committed_at DESC NULLS LAST
+LIMIT $2;
+
 -- name: SetAttemptHeld :exec
 UPDATE attempts SET held = $2 WHERE id = $1;
 

@@ -68,7 +68,18 @@ func (d Deps) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hosted, _ := d.Queries.CountPublicCompetitionsHostedByGitHubID(ctx, p.GithubID)
-	played, _ := d.Queries.CountEnrollmentsByPlayer(ctx, p.ID)
+	stats, err := d.Queries.GetPublicPlayerAttemptStats(ctx, p.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "profile statistics unavailable")
+		return
+	}
+	recent, err := d.Queries.ListRecentPublicPlayerAttempts(ctx, sqlc.ListRecentPublicPlayerAttemptsParams{
+		PlayerID: p.ID, Limit: 10,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "profile history unavailable")
+		return
+	}
 
 	rows, _ := d.Queries.ListPublicCompetitionsByGitHubID(ctx, p.GithubID)
 	comps := make([]competition.FeedDTO, 0, len(rows))
@@ -77,6 +88,21 @@ func (d Deps) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 			ID: row.ID, Name: row.Name, Mode: row.Mode, Scoring: row.Scoring,
 			Status: row.Status, JoinCode: row.JoinCode, OrganizerName: p.DisplayName,
 			PlayerCount: int(row.PlayerCount), CreatedAt: row.CreatedAt,
+		})
+	}
+	results := make([]map[string]any, 0, len(recent))
+	for _, row := range recent {
+		committedAt := ""
+		if row.CommittedAt != nil {
+			committedAt = row.CommittedAt.Format(time.RFC3339)
+		}
+		results = append(results, map[string]any{
+			"competitionName": row.CompetitionName,
+			"joinCode":        row.JoinCode,
+			"wpm":             valueOrZero(row.Wpm),
+			"accuracy":        valueOrZero(row.Accuracy),
+			"score":           valueOrZero(row.Score),
+			"committedAt":     committedAt,
 		})
 	}
 
@@ -89,9 +115,23 @@ func (d Deps) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 			"createdAt":   p.CreatedAt.Format(time.RFC3339),
 		},
 		"competitionsHosted": hosted,
-		"competitionsPlayed": played,
-		"competitions":       comps,
+		"competitionsPlayed": int(stats.CompetitionsPlayed),
+		"stats": map[string]any{
+			"totalRuns":   int(stats.TotalRuns),
+			"avgWpm":      stats.AvgWpm,
+			"avgAccuracy": stats.AvgAccuracy,
+			"bestWpm":     stats.BestWpm,
+		},
+		"recentAttempts": results,
+		"competitions":   comps,
 	})
+}
+
+func valueOrZero(v *float64) float64 {
+	if v == nil {
+		return 0
+	}
+	return *v
 }
 
 // handleUpdateProfile lets the authenticated player edit display name + username.

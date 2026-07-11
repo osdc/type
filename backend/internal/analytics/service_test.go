@@ -140,3 +140,32 @@ func TestGetWithoutAudit(t *testing.T) {
 		t.Fatalf("unexpected summary: %+v", result)
 	}
 }
+
+func TestPublicProfileAttemptQueries(t *testing.T) {
+	e := setup(t)
+	comp := e.competition(t)
+	if _, err := e.q.SetCompetitionVisibility(context.Background(), sqlc.SetCompetitionVisibilityParams{
+		ID: comp.ID, Visibility: competition.VisibilityPublic,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	playerID := e.player(t, "owner")
+	e.committedAttempt(t, comp, playerID, true)
+
+	stats, err := e.q.GetPublicPlayerAttemptStats(context.Background(), playerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.TotalRuns != 1 || stats.CompetitionsPlayed != 1 || stats.BestWpm != 20 {
+		t.Fatalf("unexpected public stats: %+v", stats)
+	}
+	recent, err := e.q.ListRecentPublicPlayerAttempts(context.Background(), sqlc.ListRecentPublicPlayerAttemptsParams{
+		PlayerID: playerID, Limit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recent) != 1 || recent[0].CompetitionName != "Analytics" {
+		t.Fatalf("unexpected public history: %+v", recent)
+	}
+}
