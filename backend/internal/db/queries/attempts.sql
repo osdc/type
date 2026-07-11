@@ -31,12 +31,8 @@ SET state = 'committed',
 WHERE id = $1 AND state = 'reserved'
 RETURNING *;
 
--- name: ForfeitAttempt :one
-UPDATE attempts SET state = 'forfeited' WHERE id = $1 AND state = 'reserved'
-RETURNING *;
-
--- name: DeleteReservedAttempt :exec
-DELETE FROM attempts WHERE id = $1 AND state = 'reserved';
+-- name: ForfeitAttempt :exec
+UPDATE attempts SET state = 'forfeited' WHERE id = $1 AND state = 'reserved';
 
 -- name: ListCommittedAttempts :many
 SELECT * FROM attempts

@@ -65,42 +65,13 @@ func (q *Queries) CommitAttempt(ctx context.Context, arg CommitAttemptParams) (A
 	return i, err
 }
 
-const deleteReservedAttempt = `-- name: DeleteReservedAttempt :exec
-DELETE FROM attempts WHERE id = $1 AND state = 'reserved'
-`
-
-func (q *Queries) DeleteReservedAttempt(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, deleteReservedAttempt, id)
-	return err
-}
-
-const forfeitAttempt = `-- name: ForfeitAttempt :one
+const forfeitAttempt = `-- name: ForfeitAttempt :exec
 UPDATE attempts SET state = 'forfeited' WHERE id = $1 AND state = 'reserved'
-RETURNING id, enrollment_id, competition_id, player_id, prompt_id, heat_id, state, wpm, accuracy, score, verdict, anticheat_score, held, started_at, committed_at, idempotency_key
 `
 
-func (q *Queries) ForfeitAttempt(ctx context.Context, id string) (Attempt, error) {
-	row := q.db.QueryRow(ctx, forfeitAttempt, id)
-	var i Attempt
-	err := row.Scan(
-		&i.ID,
-		&i.EnrollmentID,
-		&i.CompetitionID,
-		&i.PlayerID,
-		&i.PromptID,
-		&i.HeatID,
-		&i.State,
-		&i.Wpm,
-		&i.Accuracy,
-		&i.Score,
-		&i.Verdict,
-		&i.AnticheatScore,
-		&i.Held,
-		&i.StartedAt,
-		&i.CommittedAt,
-		&i.IdempotencyKey,
-	)
-	return i, err
+func (q *Queries) ForfeitAttempt(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, forfeitAttempt, id)
+	return err
 }
 
 const getAttempt = `-- name: GetAttempt :one

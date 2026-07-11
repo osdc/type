@@ -52,17 +52,19 @@ func NewHeatManager(comps *competition.Service, enroll *enrollment.Service, prom
 }
 
 type heatMember struct {
-	player     Player
-	c          *conn
-	heat       *heat
-	attemptID  string
-	nextSeq    int64
-	ks         []anticheat.Keystroke
-	arrivals   []audit.Arrival
-	envelopeOK bool
-	progress   int     // correct chars so far (live)
-	wpm        float64 // live wpm
-	done       bool
+	player         Player
+	c              *conn
+	heat           *heat
+	attemptID      string
+	enrollmentID   string
+	nextSeq        int64
+	ks             []anticheat.Keystroke
+	arrivals       []audit.Arrival
+	envelopeOK     bool
+	progress       int     // correct chars so far (live)
+	wpm            float64 // live wpm
+	done           bool
+	creditConsumed bool
 }
 
 type heat struct {
@@ -92,7 +94,7 @@ func (m *HeatManager) Join(ctx context.Context, c *conn, player Player, comp sql
 		return nil, err
 	}
 
-	mem := &heatMember{player: player, c: c, attemptID: res.Attempt.ID, envelopeOK: true}
+	mem := &heatMember{player: player, c: c, attemptID: res.Attempt.ID, enrollmentID: res.Enrollment.ID, envelopeOK: true}
 
 	m.mu.Lock()
 	h := m.open[comp.ID]
@@ -225,7 +227,7 @@ func (h *heat) boardLocked() []BoardEntry {
 }
 
 // ingest records a keystroke batch and updates the member's live progress.
-func (m *HeatManager) ingest(mem *heatMember, h *heat, msg ClientMessage) string {
+func (m *HeatManager) ingest(ctx context.Context, mem *heatMember, h *heat, msg ClientMessage) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if mem.done || h.startsAt == 0 {
@@ -236,6 +238,12 @@ func (m *HeatManager) ingest(mem *heatMember, h *heat, msg ClientMessage) string
 	}
 	if len(mem.arrivals) >= maxBatchesPerRun || len(mem.ks)+len(msg.Keys) > maxKeysPerRun {
 		return "RUN_TOO_LARGE"
+	}
+	if !mem.creditConsumed {
+		if err := m.enroll.ConsumeCredit(ctx, mem.enrollmentID); err != nil {
+			return "CONSUME_CREDIT_FAILED"
+		}
+		mem.creditConsumed = true
 	}
 	mem.nextSeq++
 	var clientMaxT int64
@@ -274,6 +282,12 @@ func (m *HeatManager) finish(_ context.Context, mem *heatMember, h *heat) {
 	arrivals := append([]audit.Arrival(nil), mem.arrivals...)
 	allDone := h.allDoneLocked()
 	h.mu.Unlock()
+
+	if !mem.creditConsumed {
+		if err := m.enroll.ConsumeCredit(context.Background(), mem.enrollmentID); err != nil {
+			log.Printf("heat %s: consume credit %s: %v", h.id, mem.attemptID, err)
+		}
+	}
 
 	// Persist on a detached, bounded context so a player disconnect (or an expired
 	// request context) can't abort the commit and lose the grade.
@@ -324,7 +338,7 @@ func (m *HeatManager) leave(ctx context.Context, mem *heatMember, h *heat) {
 	}
 	mem.done = true // prevent double handling
 	h.mu.Unlock()
-	if _, err := m.enroll.Release(ctx, mem.attemptID, int(h.comp.AbandonRefundCap)); err != nil {
+	if err := m.enroll.Release(ctx, mem.attemptID, !mem.creditConsumed); err != nil {
 		log.Printf("heat %s: release %s: %v", h.id, mem.attemptID, err)
 	}
 }
@@ -365,7 +379,7 @@ func (h *heat) closeAll(ctx context.Context, errCode string) {
 	h.mgr.mu.Unlock()
 
 	for _, mem := range pending {
-		if _, err := h.mgr.enroll.Release(ctx, mem.attemptID, int(h.comp.AbandonRefundCap)); err != nil {
+		if err := h.mgr.enroll.Release(ctx, mem.attemptID, len(mem.ks) == 0); err != nil {
 			log.Printf("heat %s: close-release: %v", h.id, err)
 		}
 		if errCode != "" {

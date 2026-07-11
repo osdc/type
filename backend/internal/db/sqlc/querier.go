@@ -15,6 +15,7 @@ type Querier interface {
 	// organizer_name uses the live players.display_name (see ListPublicCompetitions).
 	AdminListCompetitions(ctx context.Context, arg AdminListCompetitionsParams) ([]AdminListCompetitionsRow, error)
 	CommitAttempt(ctx context.Context, arg CommitAttemptParams) (Attempt, error)
+	// Moves a reserved credit to used. Returns no row if nothing to commit.
 	CommitCredit(ctx context.Context, id string) (Enrollment, error)
 	CountAttempts(ctx context.Context) (int64, error)
 	CountBannedPlayers(ctx context.Context) (int64, error)
@@ -32,9 +33,7 @@ type Querier interface {
 	CreatePrompt(ctx context.Context, arg CreatePromptParams) (Prompt, error)
 	CreateRunAudit(ctx context.Context, arg CreateRunAuditParams) error
 	DeleteCompetition(ctx context.Context, id string) error
-	DeleteReservedAttempt(ctx context.Context, id string) error
-	ForfeitAttempt(ctx context.Context, id string) (Attempt, error)
-	ForfeitCredit(ctx context.Context, id string) (Enrollment, error)
+	ForfeitAttempt(ctx context.Context, id string) error
 	GetAttempt(ctx context.Context, id string) (Attempt, error)
 	GetAttemptByIdempotency(ctx context.Context, arg GetAttemptByIdempotencyParams) (Attempt, error)
 	GetAttemptForCompetition(ctx context.Context, arg GetAttemptForCompetitionParams) (Attempt, error)
@@ -82,7 +81,8 @@ type Querier interface {
 	// Draft/scheduled competitions whose start time has arrived.
 	ListScheduledToOpen(ctx context.Context) ([]Competition, error)
 	ListSettings(ctx context.Context) ([]ServerSetting, error)
-	RefundCredit(ctx context.Context, id string) (Enrollment, error)
+	// Refunds a reserved credit (no keys typed). Increments the abandon counter.
+	RefundReserved(ctx context.Context, id string) (Enrollment, error)
 	// Atomic capacity check + reservation. Returns no row if at capacity.
 	ReserveCredit(ctx context.Context, id string) (Enrollment, error)
 	ResetPlayerAvatar(ctx context.Context, id string) (Player, error)

@@ -88,6 +88,26 @@ func (d Deps) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Sessions.SetAdminCookie(w, token)
+
+	// Issue a Player session so the admin can use the organizer and player apps
+	player, err := d.Queries.UpsertPlayer(r.Context(), sqlc.UpsertPlayerParams{
+		ID:          id.New(id.Player),
+		GithubID:    2, // reserved synthetic identity for admin
+		Login:       "admin",
+		DisplayName: "Administrator",
+		AvatarUrl:   "",
+	})
+	if err == nil {
+		// Ensure the admin player has organizer rights
+		_, _ = d.Queries.SetPlayerOrganizer(r.Context(), sqlc.SetPlayerOrganizerParams{
+			ID:          player.ID,
+			IsOrganizer: true,
+		})
+		if playerToken, err := d.Sessions.Create(r.Context(), player.ID); err == nil {
+			d.Sessions.SetCookie(w, playerToken)
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

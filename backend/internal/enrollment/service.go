@@ -128,6 +128,19 @@ func (s *Service) Reserve(ctx context.Context, comp sqlc.Competition, playerID, 
 	return ReserveResult{Attempt: attempt, Enrollment: updated}, nil
 }
 
+// ConsumeCredit moves a reserved credit to used (called on first keystroke).
+func (s *Service) ConsumeCredit(ctx context.Context, enrollmentID string) error {
+	updated, err := s.q.CommitCredit(ctx, enrollmentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoCredits
+	}
+	if err != nil {
+		return err
+	}
+	s.mirror(ctx, updated)
+	return nil
+}
+
 // CommitData carries the graded outcome to persist on commit.
 type CommitData struct {
 	PromptID       *string
@@ -139,9 +152,9 @@ type CommitData struct {
 	AnticheatScore *float64
 }
 
-// Commit finalizes a reserved attempt with its grade and converts the reserved
-// credit to used. Any verdict (including rejected) burns the credit. Idempotent:
-// committing an already-committed attempt returns it unchanged.
+// Commit finalizes a reserved attempt with its grade. The credit was already
+// consumed on Reserve, so only the attempt row is updated. Idempotent: committing
+// an already-committed attempt returns it unchanged.
 func (s *Service) Commit(ctx context.Context, attemptID string, data CommitData) (sqlc.Attempt, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -178,67 +191,34 @@ func (s *Service) Commit(ctx context.Context, attemptID string, data CommitData)
 		return sqlc.Attempt{}, err
 	}
 
-	updated, err := qtx.CommitCredit(ctx, current.EnrollmentID)
-	if err != nil {
-		return sqlc.Attempt{}, err
-	}
-
 	if err := tx.Commit(ctx); err != nil {
 		return sqlc.Attempt{}, err
 	}
-	s.mirror(ctx, updated)
 	return attempt, nil
 }
 
-// Release abandons a reserved attempt. The first refundCap abandons in an
-// enrollment refund the credit; beyond that the attempt is forfeited (treated as
-// used). Idempotent: releasing a non-reserved attempt is a no-op.
-func (s *Service) Release(ctx context.Context, attemptID string, refundCap int) (refunded bool, err error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer tx.Rollback(ctx)
-	qtx := s.q.WithTx(tx)
-
-	current, err := qtx.GetAttempt(ctx, attemptID)
+// Release forfeits a reserved attempt. Idempotent: releasing a non-reserved
+// attempt is a no-op. If refund is true (no keys were typed), the reserved
+// credit is restored and abandons incremented.
+func (s *Service) Release(ctx context.Context, attemptID string, refund bool) error {
+	current, err := s.q.GetAttempt(ctx, attemptID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, ErrNotFound
+		return ErrNotFound
 	}
 	if err != nil {
-		return false, err
+		return err
 	}
 	if current.State != "reserved" {
-		return false, nil // already committed/forfeited; nothing to release
+		return nil // already committed/forfeited; nothing to release
 	}
-
-	enroll, err := qtx.GetEnrollment(ctx, current.EnrollmentID)
-	if err != nil {
-		return false, err
-	}
-
-	var updated sqlc.Enrollment
-	if int(enroll.Abandons) < refundCap {
-		if err := qtx.DeleteReservedAttempt(ctx, attemptID); err != nil {
-			return false, err
+	if refund {
+		updated, rerr := s.q.RefundReserved(ctx, current.EnrollmentID)
+		if rerr != nil {
+			return rerr
 		}
-		updated, err = qtx.RefundCredit(ctx, enroll.ID)
-		refunded = true
-	} else {
-		if _, ferr := qtx.ForfeitAttempt(ctx, attemptID); ferr != nil {
-			return false, ferr
-		}
-		updated, err = qtx.ForfeitCredit(ctx, enroll.ID)
+		s.mirror(ctx, updated)
 	}
-	if err != nil {
-		return false, err
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return false, err
-	}
-	s.mirror(ctx, updated)
-	return refunded, nil
+	return s.q.ForfeitAttempt(ctx, attemptID)
 }
 
 // mirror writes the live credit ledger to Redis for fast reads. Best-effort and

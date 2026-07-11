@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { api } from '$lib/api';
 	import {
 		RunClient,
@@ -9,6 +10,8 @@
 		type BoardEntry
 	} from '$lib/runclient';
 	import type { EnrollmentView } from '$lib/types';
+	import Modal from '$lib/components/Modal.svelte';
+	import { KeySimKeyboard } from '$lib/keysim';
 
 	let { data } = $props();
 
@@ -23,6 +26,7 @@
 	let countdownLeft = $state(0);
 	let prompt = $state('');
 	let typed = $state<string[]>([]);
+	let skipped = $state<Set<number>>(new Set());
 	let board = $state<BoardEntry[]>([]);
 	let result = $state<RunResult | null>(null);
 	let durationMs = $state(0);
@@ -34,6 +38,37 @@
 	let gradingTimer: ReturnType<typeof setTimeout> | null = null;
 	let raceTimer: ReturnType<typeof setTimeout> | null = null;
 	let tickTimer: ReturnType<typeof setInterval> | null = null;
+	let keyboard = $state<typeof KeySimKeyboard.prototype | null>(null);
+
+	let confirmQuit = $state(false);
+	let pendingNav: { to: URL | null } | null = null;
+	let isLeaving = false;
+
+	beforeNavigate((nav) => {
+		if (isLeaving) return;
+		if (phase !== 'racing' && phase !== 'grading') return;
+		nav.cancel();
+		pendingNav = nav;
+		confirmQuit = true;
+	});
+
+	function doQuit() {
+		confirmQuit = false;
+		isLeaving = true;
+		if (client && (phase === 'racing' || phase === 'grading')) client.abandon();
+		cleanup();
+		phase = 'idle';
+		if (pendingNav) {
+			const url = pendingNav.to?.url?.href;
+			pendingNav = null;
+			if (url) goto(url);
+		}
+	}
+
+	function cancelQuit() {
+		confirmQuit = false;
+		pendingNav = null;
+	}
 
 	function clearGradingTimer() {
 		if (gradingTimer) {
@@ -78,10 +113,14 @@
 		error = '';
 		result = null;
 		typed = [];
+		skipped = new Set();
 		board = [];
 		durationMs = 0;
 		timeLeft = 0;
 		phase = 'lobby';
+		confirmQuit = false;
+		pendingNav = null;
+		isLeaving = false;
 		try {
 			client = new RunClient({
 				onLobby: (l: LobbyInfo) => {
@@ -153,7 +192,6 @@
 		client = null;
 	}
 
-	// startRaceTimer drives the time-mode countdown and auto-submits at expiry.
 	function startRaceTimer(ms: number) {
 		clearRaceTimers();
 		const deadline = Date.now() + ms;
@@ -181,10 +219,11 @@
 
 	function onKeydown(e: KeyboardEvent) {
 		if (phase !== 'racing' || !client) return;
-		// Synthetic events dispatched by in-page JS report isTrusted=false. Cheap
-		// barrier against the laziest scripting; the backend is the real defense.
 		if (!e.isTrusted) return;
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+		keyboard?.press(e.code);
+
 		if (e.key === 'Backspace') {
 			e.preventDefault();
 			if (typed.length > 0) {
@@ -193,18 +232,41 @@
 			}
 			return;
 		}
+
+		if (e.key === ' ') {
+			e.preventDefault();
+			const nextPos = typed.length;
+			if (nextPos < promptChars.length && promptChars[nextPos] !== ' ') {
+				let wordEnd = promptChars.indexOf(' ', nextPos + 1);
+				if (wordEnd === -1) wordEnd = promptChars.length;
+				for (let i = nextPos; i < wordEnd; i++) {
+					typed = [...typed, promptChars[i]];
+					skipped = new Set(skipped).add(typed.length - 1);
+					client.recordKey('\b');
+				}
+				if (!isTimeMode && typed.length >= promptChars.length) submitRun();
+				return;
+			}
+		}
+
 		if (e.key.length === 1) {
 			e.preventDefault();
 			typed = [...typed, e.key];
 			client.recordKey(e.key);
-			// Time mode ends on the clock; fixed-words mode ends when fully typed.
 			if (!isTimeMode && typed.length >= promptChars.length) {
 				submitRun();
 			}
 		}
 	}
 
+	function onKeyup(e: KeyboardEvent) {
+		if (phase !== 'racing') return;
+		if (e.metaKey || e.ctrlKey || e.altKey) return;
+		keyboard?.release(e.code);
+	}
+
 	function charClass(i: number): string {
+		if (skipped.has(i)) return 'bad';
 		if (i >= typed.length) return i === typed.length ? 'cur' : '';
 		return typed[i] === promptChars[i] ? 'ok' : 'bad';
 	}
@@ -212,9 +274,17 @@
 	onDestroy(cleanup);
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onkeyup={onKeyup} onbeforeunload={phase === 'racing' || phase === 'grading' ? (e) => e.preventDefault() : undefined} />
 
-<a href="/c/{data.code}" class="back">← Back</a>
+<Modal bind:open={confirmQuit} title="Quit?">
+	<p>Leaving will forfeit this run.</p>
+	<p class="muted">Credits left: <strong>{creditsLeft}</strong></p>
+	{#snippet footer()}
+		<button onclick={cancelQuit}>Keep racing</button>
+		<button class="primary" onclick={doQuit}>Quit</button>
+	{/snippet}
+</Modal>
+
 <div class="head">
 	<h1>{competition.name} — Heat</h1>
 	<span class="status status-{competition.status}">{competition.status}</span>
@@ -249,8 +319,11 @@
 			<div class="timer" class:low={timeLeft <= 5}>{timeLeft}s</div>
 		{/if}
 		<div class="live">
-			<div class="prompt" class:grading={phase === 'grading'} class:scroll={isTimeMode} bind:this={promptEl}>
-				{#each promptChars as ch, i (i)}<span class={charClass(i)}>{ch}</span>{/each}
+			<div class="prompt-col">
+				<div class="prompt" class:grading={phase === 'grading'} class:scroll={isTimeMode} bind:this={promptEl}>
+					{#each promptChars as ch, i (i)}<span class={charClass(i)}>{ch}</span>{/each}
+				</div>
+				<KeySimKeyboard bind:this={keyboard} height={280} />
 			</div>
 			<div class="board">
 				<h3>Live</h3>
@@ -279,10 +352,6 @@
 {/if}
 
 <style>
-	.back {
-		display: inline-block;
-		margin-bottom: 1rem;
-	}
 	.head {
 		display: flex;
 		gap: 1rem;
@@ -299,27 +368,28 @@
 	.live {
 		display: grid;
 		grid-template-columns: 2fr 1fr;
-		gap: 1.5rem;
-		margin-top: 1rem;
+		gap: 1rem;
+		margin-top: 0.5rem;
 	}
 	.prompt {
-		font-size: 1.4rem;
-		line-height: 2.3rem;
+		font-size: 1.15rem;
+		line-height: 1.9rem;
 		color: var(--muted);
 		user-select: none;
+		margin-bottom: 0.25rem;
 	}
 	.prompt.scroll {
-		max-height: 9.2rem;
+		max-height: 5.7rem;
 		overflow-y: hidden;
 	}
 	.prompt.grading {
 		opacity: 0.6;
 	}
 	.timer {
-		font-size: 2rem;
+		font-size: 1.6rem;
 		font-weight: 700;
 		color: var(--accent);
-		margin: 0.5rem 0;
+		margin: 0.25rem 0;
 		font-variant-numeric: tabular-nums;
 	}
 	.timer.low {
@@ -333,9 +403,21 @@
 		text-decoration: underline;
 	}
 	.prompt .cur {
+		position: relative;
+	}
+	.prompt .cur::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 2px;
+		height: 1.4em;
 		background: var(--accent);
-		color: #111;
-		border-radius: 2px;
+		animation: blink 1s step-end infinite;
+	}
+	@keyframes blink {
+		0%, 50% { opacity: 1; }
+		51%, 100% { opacity: 0; }
 	}
 	.board {
 		border-left: 1px solid var(--border);

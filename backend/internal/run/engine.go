@@ -51,15 +51,17 @@ func NewEngine(comps *competition.Service, enroll *enrollment.Service, prompts *
 // session is the in-flight run state for one connection (single-threaded by the
 // read loop).
 type session struct {
-	raceID     string // == attempt id
-	comp       sqlc.Competition
-	promptID   string
-	promptText string
-	startMs    int64
-	nextSeq    int64
-	ks         []anticheat.Keystroke
-	arrivals   []audit.Arrival
-	envelopeOK bool
+	raceID         string // == attempt id
+	enrollmentID   string
+	comp           sqlc.Competition
+	promptID       string
+	promptText     string
+	startMs        int64
+	nextSeq        int64
+	ks             []anticheat.Keystroke
+	arrivals       []audit.Arrival
+	envelopeOK     bool
+	creditConsumed bool
 }
 
 // Player is the minimal identity the engine needs.
@@ -156,7 +158,7 @@ func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) 
 					c.send(ErrMessage{Type: MsgErr, Code: "BAD_RACE"}, true)
 					continue
 				}
-				if code := e.ingest(sess, msg); code != "" {
+				if code := e.ingest(ctx, sess, msg); code != "" {
 					c.send(ErrMessage{Type: MsgErr, Code: code}, true)
 					cleanup()
 					return
@@ -166,7 +168,7 @@ func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) 
 					c.send(ErrMessage{Type: MsgErr, Code: "BAD_RACE"}, true)
 					continue
 				}
-				if code := e.heats.ingest(hmem, hheat, msg); code != "" {
+				if code := e.heats.ingest(ctx, hmem, hheat, msg); code != "" {
 					c.send(ErrMessage{Type: MsgErr, Code: code}, true)
 					cleanup()
 					return
@@ -196,8 +198,8 @@ func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) 
 				continue
 			}
 			if sess != nil && msg.RaceID == sess.raceID {
-				refunded := e.abandon(ctx, sess)
-				c.send(ResultMessage{Type: MsgResult, RaceID: sess.raceID, Verdict: "abandoned", Refunded: &refunded}, true)
+				e.abandon(ctx, sess)
+				c.send(ResultMessage{Type: MsgResult, RaceID: sess.raceID, Verdict: "abandoned"}, true)
 				sess = nil
 			} else if hmem != nil && msg.RaceID == hmem.attemptID {
 				e.heats.leave(ctx, hmem, hheat)
@@ -235,22 +237,29 @@ func (e *Engine) startIndividualResolved(ctx context.Context, player Player, com
 	}
 
 	return &session{
-		raceID:     res.Attempt.ID,
-		comp:       comp,
-		promptID:   p.ID,
-		promptText: p.Text,
-		startMs:    nowMs(),
-		envelopeOK: true,
+		raceID:       res.Attempt.ID,
+		enrollmentID: res.Enrollment.ID,
+		comp:         comp,
+		promptID:     p.ID,
+		promptText:   p.Text,
+		startMs:      nowMs(),
+		envelopeOK:   true,
 	}, nil
 }
 
 // ingest appends a keystroke batch and records the arrival envelope.
-func (e *Engine) ingest(s *session, msg ClientMessage) string {
+func (e *Engine) ingest(ctx context.Context, s *session, msg ClientMessage) string {
 	if msg.Seq != s.nextSeq {
 		return "BAD_SEQUENCE"
 	}
 	if len(s.arrivals) >= maxBatchesPerRun || len(s.ks)+len(msg.Keys) > maxKeysPerRun {
 		return "RUN_TOO_LARGE"
+	}
+	if !s.creditConsumed {
+		if err := e.enroll.ConsumeCredit(ctx, s.enrollmentID); err != nil {
+			return "CONSUME_CREDIT_FAILED"
+		}
+		s.creditConsumed = true
 	}
 	s.nextSeq++
 	var clientMaxT int64
@@ -274,6 +283,12 @@ func (e *Engine) ingest(s *session, msg ClientMessage) string {
 // finish grades, commits, stores the audit stream, and returns the result.
 func (e *Engine) finish(_ context.Context, player Player, s *session) ResultMessage {
 	g := GradeRun(s.promptText, s.ks, s.envelopeOK, s.comp.AccuracyFloor, raceDurationMs(s.comp))
+
+	if !s.creditConsumed {
+		if err := e.enroll.ConsumeCredit(context.Background(), s.enrollmentID); err != nil {
+			log.Printf("run: consume credit %s: %v", s.raceID, err)
+		}
+	}
 
 	// Persist on a detached, bounded context so a client disconnect immediately after
 	// "done" cannot abort the commit (which would burn the credit but lose the grade).
@@ -319,12 +334,10 @@ func (e *Engine) finish(_ context.Context, player Player, s *session) ResultMess
 }
 
 // abandon releases a reserved run on disconnect or explicit abandon.
-func (e *Engine) abandon(ctx context.Context, s *session) bool {
-	refunded, err := e.enroll.Release(ctx, s.raceID, int(s.comp.AbandonRefundCap))
-	if err != nil {
+func (e *Engine) abandon(ctx context.Context, s *session) {
+	if err := e.enroll.Release(ctx, s.raceID, !s.creditConsumed); err != nil {
 		log.Printf("run: release %s: %v", s.raceID, err)
 	}
-	return refunded
 }
 
 // resolveComp loads the competition by id or join code.

@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { api } from '$lib/api';
 	import { RunClient, type RaceInfo, type RunResult } from '$lib/runclient';
 	import type { EnrollmentView } from '$lib/types';
+	import Modal from '$lib/components/Modal.svelte';
+	import { KeySimKeyboard } from '$lib/keysim';
 
 	let { data } = $props();
 
@@ -15,6 +18,7 @@
 
 	let prompt = $state('');
 	let typed = $state<string[]>([]);
+	let skipped = $state<Set<number>>(new Set());
 	let result = $state<RunResult | null>(null);
 	let durationMs = $state(0);
 	let timeLeft = $state(0);
@@ -24,6 +28,37 @@
 	let gradingTimer: ReturnType<typeof setTimeout> | null = null;
 	let raceTimer: ReturnType<typeof setTimeout> | null = null;
 	let tickTimer: ReturnType<typeof setInterval> | null = null;
+	let keyboard = $state<typeof KeySimKeyboard.prototype | null>(null);
+
+	let confirmQuit = $state(false);
+	let pendingNav: { to: URL | null } | null = null;
+	let isLeaving = false;
+
+	beforeNavigate((nav) => {
+		if (isLeaving) return;
+		if (phase !== 'typing' && phase !== 'grading') return;
+		nav.cancel();
+		pendingNav = nav;
+		confirmQuit = true;
+	});
+
+	function doQuit() {
+		confirmQuit = false;
+		isLeaving = true;
+		if (client && (phase === 'typing' || phase === 'grading')) client.abandon();
+		cleanupClient();
+		phase = 'idle';
+		if (pendingNav) {
+			const url = pendingNav.to?.url?.href;
+			pendingNav = null;
+			if (url) goto(url);
+		}
+	}
+
+	function cancelQuit() {
+		confirmQuit = false;
+		pendingNav = null;
+	}
 
 	function clearGradingTimer() {
 		if (gradingTimer) {
@@ -50,7 +85,6 @@
 		enrollment = data.enrollment;
 	});
 
-	// Keep the active character in view for long (time-mode) prompts.
 	$effect(() => {
 		void typed.length;
 		promptEl?.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
@@ -72,9 +106,13 @@
 		error = '';
 		result = null;
 		typed = [];
+		skipped = new Set();
 		durationMs = 0;
 		timeLeft = 0;
 		phase = 'connecting';
+		confirmQuit = false;
+		pendingNav = null;
+		isLeaving = false;
 		try {
 			client = new RunClient({
 				onRace: (race: RaceInfo) => {
@@ -100,8 +138,6 @@
 					cleanupClient();
 				},
 				onClose: () => {
-					// If the socket drops while we're still waiting on a grade, don't hang
-					// at "Grading…" forever — surface it so the player can retry.
 					if (phase === 'grading' || phase === 'typing') {
 						clearGradingTimer();
 						error = 'Connection lost before grading finished. Please try again.';
@@ -124,7 +160,6 @@
 		client = null;
 	}
 
-	// startRaceTimer drives the time-mode countdown and auto-submits at expiry.
 	function startRaceTimer(ms: number) {
 		clearRaceTimers();
 		const deadline = Date.now() + ms;
@@ -135,14 +170,11 @@
 		raceTimer = setTimeout(() => submitRun(), ms);
 	}
 
-	// submitRun flushes keys, signals done, and arms the grading watchdog.
 	function submitRun() {
 		if (phase !== 'typing' || !client) return;
 		clearRaceTimers();
 		phase = 'grading';
 		client.done();
-		// Watchdog: a healthy grade returns within a second or two. If nothing
-		// comes back, fail loudly instead of spinning forever.
 		clearGradingTimer();
 		gradingTimer = setTimeout(() => {
 			if (phase === 'grading') {
@@ -155,10 +187,10 @@
 
 	function onKeydown(e: KeyboardEvent) {
 		if (phase !== 'typing' || !client) return;
-		// Synthetic events dispatched by in-page JS report isTrusted=false. Cheap
-		// barrier against the laziest scripting; the backend is the real defense.
 		if (!e.isTrusted) return;
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+		keyboard?.press(e.code);
 
 		if (e.key === 'Backspace') {
 			e.preventDefault();
@@ -168,19 +200,41 @@
 			}
 			return;
 		}
+
+		if (e.key === ' ') {
+			e.preventDefault();
+			const nextPos = typed.length;
+			if (nextPos < promptChars.length && promptChars[nextPos] !== ' ') {
+				let wordEnd = promptChars.indexOf(' ', nextPos + 1);
+				if (wordEnd === -1) wordEnd = promptChars.length;
+				for (let i = nextPos; i < wordEnd; i++) {
+					typed = [...typed, promptChars[i]];
+					skipped = new Set(skipped).add(typed.length - 1);
+					client.recordKey('\b');
+				}
+				if (!isTimeMode && typed.length >= promptChars.length) submitRun();
+				return;
+			}
+		}
+
 		if (e.key.length === 1) {
 			e.preventDefault();
 			typed = [...typed, e.key];
 			client.recordKey(e.key);
-			// Fixed-words mode ends when the prompt is fully typed. Time mode ends on
-			// the clock (see startRaceTimer), so don't finish early there.
 			if (!isTimeMode && typed.length >= promptChars.length) {
 				submitRun();
 			}
 		}
 	}
 
+	function onKeyup(e: KeyboardEvent) {
+		if (phase !== 'typing') return;
+		if (e.metaKey || e.ctrlKey || e.altKey) return;
+		keyboard?.release(e.code);
+	}
+
 	function charClass(i: number): string {
+		if (skipped.has(i)) return 'bad';
 		if (i >= typed.length) return i === typed.length ? 'cur' : '';
 		return typed[i] === promptChars[i] ? 'ok' : 'bad';
 	}
@@ -191,9 +245,16 @@
 	});
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onkeyup={onKeyup} onbeforeunload={phase === 'typing' || phase === 'grading' ? (e) => e.preventDefault() : undefined} />
 
-<a href="/" class="back">← Home</a>
+<Modal bind:open={confirmQuit} title="Quit?">
+	<p>Leaving will forfeit this run.</p>
+	<p class="muted">Credits left: <strong>{creditsLeft}</strong></p>
+	{#snippet footer()}
+		<button onclick={cancelQuit}>Keep typing</button>
+		<button class="primary" onclick={doQuit}>Quit</button>
+	{/snippet}
+</Modal>
 
 <div class="head">
 	<h1>{competition.name}</h1>
@@ -226,7 +287,7 @@
 		<div class="prompt" class:grading={phase === 'grading'} class:scroll={isTimeMode} bind:this={promptEl}>
 			{#each promptChars as ch, i (i)}<span class={charClass(i)}>{ch}</span>{/each}
 		</div>
-		<p class="muted">{phase === 'grading' ? 'Grading…' : 'Type the text above. Just start typing.'}</p>
+		<KeySimKeyboard bind:this={keyboard} height={280} />
 	{:else if phase === 'connecting'}
 		<p class="muted">Connecting…</p>
 	{:else if phase === 'result' && result}
@@ -255,10 +316,6 @@
 {/if}
 
 <style>
-	.back {
-		display: inline-block;
-		margin-bottom: 1rem;
-	}
 	.head {
 		display: flex;
 		gap: 1rem;
@@ -266,25 +323,25 @@
 		margin-bottom: 0.5rem;
 	}
 	.prompt {
-		font-size: 1.5rem;
-		line-height: 2.4rem;
+		font-size: 1.2rem;
+		line-height: 2rem;
 		letter-spacing: 0.5px;
 		color: var(--muted);
-		margin: 1.5rem 0;
+		margin: 0.75rem 0 0.25rem;
 		user-select: none;
 	}
 	.prompt.scroll {
-		max-height: 9.6rem;
+		max-height: 6rem;
 		overflow-y: hidden;
 	}
 	.prompt.grading {
 		opacity: 0.6;
 	}
 	.timer {
-		font-size: 2.2rem;
+		font-size: 1.8rem;
 		font-weight: 700;
 		color: var(--accent);
-		margin: 1rem 0 0.25rem;
+		margin: 0.5rem 0 0;
 		font-variant-numeric: tabular-nums;
 	}
 	.timer.low {
@@ -298,9 +355,21 @@
 		text-decoration: underline;
 	}
 	.prompt .cur {
+		position: relative;
+	}
+	.prompt .cur::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 2px;
+		height: 1.4em;
 		background: var(--accent);
-		color: #111;
-		border-radius: 2px;
+		animation: blink 1s step-end infinite;
+	}
+	@keyframes blink {
+		0%, 50% { opacity: 1; }
+		51%, 100% { opacity: 0; }
 	}
 	.result .metrics {
 		display: flex;

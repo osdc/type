@@ -1,3 +1,12 @@
+@font-face {
+	font-family: 'legends';
+	src: url('/fonts/legends.woff') format('woff'),
+		url('/fonts/legends.ttf') format('truetype');
+	font-weight: normal;
+	font-style: normal;
+	font-display: block;
+}
+
 :root {
 	--bg: #111418;
 	--surface: #1a1f26;

@@ -21,23 +21,11 @@ WHERE id = $1 AND credits_used + credits_reserved < credits_total
 RETURNING *;
 
 -- name: CommitCredit :one
-UPDATE enrollments
-SET credits_reserved = credits_reserved - 1, credits_used = credits_used + 1
-WHERE id = $1
-RETURNING *;
-
--- name: RefundCredit :one
-UPDATE enrollments
-SET credits_reserved = credits_reserved - 1, abandons = abandons + 1
-WHERE id = $1
-RETURNING *;
-
--- name: ForfeitCredit :one
+-- Moves a reserved credit to used. Returns no row if nothing to commit.
 UPDATE enrollments
 SET credits_reserved = credits_reserved - 1,
-    credits_used = credits_used + 1,
-    abandons = abandons + 1
-WHERE id = $1
+    credits_used = credits_used + 1
+WHERE id = $1 AND credits_reserved > 0
 RETURNING *;
 
 -- name: UpdateEnrollmentAggregate :exec
@@ -78,3 +66,11 @@ FROM attempts a
 JOIN players p ON p.id = a.player_id
 WHERE a.competition_id = $1 AND a.verdict = 'flagged'
 ORDER BY a.committed_at DESC;
+
+-- name: RefundReserved :one
+-- Refunds a reserved credit (no keys typed). Increments the abandon counter.
+UPDATE enrollments
+SET credits_reserved = credits_reserved - 1,
+    abandons = abandons + 1
+WHERE id = $1 AND credits_reserved > 0
+RETURNING *;

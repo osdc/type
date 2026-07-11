@@ -12,43 +12,15 @@ import (
 
 const commitCredit = `-- name: CommitCredit :one
 UPDATE enrollments
-SET credits_reserved = credits_reserved - 1, credits_used = credits_used + 1
-WHERE id = $1
+SET credits_reserved = credits_reserved - 1,
+    credits_used = credits_used + 1
+WHERE id = $1 AND credits_reserved > 0
 RETURNING id, competition_id, player_id, credits_total, credits_used, credits_reserved, abandons, agg_score, agg_accuracy, qualified, status, created_at, qualified_at
 `
 
+// Moves a reserved credit to used. Returns no row if nothing to commit.
 func (q *Queries) CommitCredit(ctx context.Context, id string) (Enrollment, error) {
 	row := q.db.QueryRow(ctx, commitCredit, id)
-	var i Enrollment
-	err := row.Scan(
-		&i.ID,
-		&i.CompetitionID,
-		&i.PlayerID,
-		&i.CreditsTotal,
-		&i.CreditsUsed,
-		&i.CreditsReserved,
-		&i.Abandons,
-		&i.AggScore,
-		&i.AggAccuracy,
-		&i.Qualified,
-		&i.Status,
-		&i.CreatedAt,
-		&i.QualifiedAt,
-	)
-	return i, err
-}
-
-const forfeitCredit = `-- name: ForfeitCredit :one
-UPDATE enrollments
-SET credits_reserved = credits_reserved - 1,
-    credits_used = credits_used + 1,
-    abandons = abandons + 1
-WHERE id = $1
-RETURNING id, competition_id, player_id, credits_total, credits_used, credits_reserved, abandons, agg_score, agg_accuracy, qualified, status, created_at, qualified_at
-`
-
-func (q *Queries) ForfeitCredit(ctx context.Context, id string) (Enrollment, error) {
-	row := q.db.QueryRow(ctx, forfeitCredit, id)
 	var i Enrollment
 	err := row.Scan(
 		&i.ID,
@@ -353,15 +325,17 @@ func (q *Queries) ListPlayerCompetitions(ctx context.Context, playerID string) (
 	return items, nil
 }
 
-const refundCredit = `-- name: RefundCredit :one
+const refundReserved = `-- name: RefundReserved :one
 UPDATE enrollments
-SET credits_reserved = credits_reserved - 1, abandons = abandons + 1
-WHERE id = $1
+SET credits_reserved = credits_reserved - 1,
+    abandons = abandons + 1
+WHERE id = $1 AND credits_reserved > 0
 RETURNING id, competition_id, player_id, credits_total, credits_used, credits_reserved, abandons, agg_score, agg_accuracy, qualified, status, created_at, qualified_at
 `
 
-func (q *Queries) RefundCredit(ctx context.Context, id string) (Enrollment, error) {
-	row := q.db.QueryRow(ctx, refundCredit, id)
+// Refunds a reserved credit (no keys typed). Increments the abandon counter.
+func (q *Queries) RefundReserved(ctx context.Context, id string) (Enrollment, error) {
+	row := q.db.QueryRow(ctx, refundReserved, id)
 	var i Enrollment
 	err := row.Scan(
 		&i.ID,
