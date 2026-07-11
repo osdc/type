@@ -17,7 +17,7 @@ It features 2 modes:
 
 ## Setup
 
-Make sure to complete the .env file
+Create a GitHub OAuth app with callback URL `http://localhost:8080/auth/github/callback`, then set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in the local `.env` file.
 ```bash
 cp .env.example .env
 make up
@@ -105,5 +105,4 @@ Detects if the timings between characters are being replayed and flags the user.
 
 ### v) Frontend barriers
 - isTrusted guarded, so synthethic KeyboardEvents are dropped. Doesn't protect against someone playing websockets events directly
-
 
