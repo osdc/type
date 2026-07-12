@@ -11,12 +11,18 @@
 	let handle: KeyboardHandle | null = null;
 
 	onMount(() => {
-		try {
-		handle = initKeyboard(container);
-		} catch (e) {
-			console.error('keyboard init failed', e);
-		}
+		let mounted = true;
+		void (async () => {
+			try {
+				await document.fonts.load('80px legends');
+				if (!mounted) return;
+				handle = initKeyboard(container);
+			} catch (e) {
+				console.error('keyboard init failed', e);
+			}
+		})();
 		return () => {
+			mounted = false;
 			handle?.destroy();
 			handle = null;
 		};

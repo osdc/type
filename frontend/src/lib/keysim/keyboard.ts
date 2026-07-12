@@ -50,9 +50,26 @@ function capGeometry(w: number, h: number, row: number): THREE.Geometry {
 	);
 	const faces = [[4, 7, 5], [7, 6, 5], [9, 11, 10], [9, 8, 11], [4, 11, 7], [8, 7, 11], [0, 4, 5], [1, 6, 7], [2, 8, 9], [3, 10, 11], [0, 5, 1], [1, 5, 6], [2, 7, 8], [2, 1, 7], [0, 3, 11], [0, 11, 4], [3, 2, 9], [3, 9, 10]];
 	faces.forEach(([a, b, c], index) => geometry.faces.push(new THREE.Face3(a, b, c, undefined, undefined, index < 6 ? 3 : 2)));
-	const uv = (a: number, b: number, c: number) => [new THREE.Vector2(a, b), new THREE.Vector2(c, b), new THREE.Vector2(a, c)];
-	geometry.faceVertexUvs[0] = [uv(0, 1 - corner, 1), uv(1, 1 - corner, 1), uv(1 - corner, 0, corner), uv(1 - corner, 0, corner), uv(0, 1 - corner, 1), uv(1, corner, 1)];
-	while (geometry.faceVertexUvs[0].length < faces.length) geometry.faceVertexUvs[0].push(uv(0, 0, 1));
+	geometry.faceVertexUvs[0].push(
+		[new THREE.Vector2(0, 1 - corner), new THREE.Vector2(1, 1 - corner), new THREE.Vector2(corner, 1)],
+		[new THREE.Vector2(1, 1 - corner), new THREE.Vector2(1 - corner, 1), new THREE.Vector2(corner, 1)],
+		[new THREE.Vector2(1 - corner, 0), new THREE.Vector2(0, corner), new THREE.Vector2(corner, 0)],
+		[new THREE.Vector2(1 - corner, 0), new THREE.Vector2(1, corner), new THREE.Vector2(0, corner)],
+		[new THREE.Vector2(0, 1 - corner), new THREE.Vector2(0, corner), new THREE.Vector2(1, 1 - corner)],
+		[new THREE.Vector2(1, corner), new THREE.Vector2(1, 1 - corner), new THREE.Vector2(0, corner)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(0, 0), new THREE.Vector2(0, 0)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(0, 0), new THREE.Vector2(0, 0)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(0, 0), new THREE.Vector2(0, 0)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(0, 0), new THREE.Vector2(0, 0)],
+		[new THREE.Vector2(1, 0), new THREE.Vector2(1, 1), new THREE.Vector2(0, 0)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(1, 1), new THREE.Vector2(0, 1)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(1, 1), new THREE.Vector2(0, 1)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(1, 0), new THREE.Vector2(1, 1)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(1, 0), new THREE.Vector2(1, 1)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(1, 1), new THREE.Vector2(0, 1)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(1, 0), new THREE.Vector2(1, 1)],
+		[new THREE.Vector2(0, 0), new THREE.Vector2(1, 1), new THREE.Vector2(0, 1)]
+	);
 	if (row === 1) geometry.vertices.slice(4).forEach((v) => { v.y += 0.05; });
 	if (row === 2 && h !== 2) geometry.vertices.slice(4).forEach((v, index) => { if (index < 8) v.y -= 0.1; });
 	if (row === 3 && h !== 2) { geometry.vertices.slice(4).forEach((v, index) => { if (index < 8) v.y -= 0.1; }); geometry.rotateX(-0.1); geometry.translate(0, -0.1, 0); }
@@ -146,9 +163,9 @@ export function initKeyboard(container: HTMLElement): KeyboardHandle {
 		renderer.setClearColor(0x000000, 0);
 		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 		container.appendChild(renderer.domElement);
-		const camera = new THREE.PerspectiveCamera(60, 1, 1, 1000);
-		camera.position.set(0, 15, 15);
-		camera.lookAt(0, 0, 0);
+		const camera = new THREE.PerspectiveCamera(40, 1, 1, 1000);
+		camera.position.set(0, 9, 10);
+		camera.lookAt(0, 1, 0);
 		scene.add(new THREE.AmbientLight(0xffffff, .5));
 		const primary = new THREE.DirectionalLight(0xdddddd, .7); primary.position.set(5, 10, 10); scene.add(primary);
 		const secondary = new THREE.DirectionalLight(0xffffff, .2); secondary.position.set(-4, 3, -10); scene.add(secondary);
