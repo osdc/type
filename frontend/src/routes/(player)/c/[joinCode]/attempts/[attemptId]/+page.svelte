@@ -70,26 +70,45 @@
 	function makeTimeline(events: AttemptKeystroke[], prompt: string) {
 		const promptRunes = Array.from(prompt);
 		const buffer: string[] = [];
-		const points: { x: number; y: number }[] = [];
-		const maxTime = Math.max(1, events.at(-1)?.t ?? 1);
-		let maxWpm = 20;
-		for (let index = 0; index < events.length; index++) {
-			const event = events[index];
-			if (event.k === '\b') buffer.pop();
-			else if (event.k === SKIP_WORD_KEY) {
-				if (buffer.length === 0 || buffer.length >= promptRunes.length || promptRunes[buffer.length - 1] === ' ') continue;
-				while (buffer.length < promptRunes.length && promptRunes[buffer.length] !== ' ') buffer.push('\ufffd');
-				if (buffer.length < promptRunes.length && promptRunes[buffer.length] === ' ') buffer.push(' ');
+		const maxTime = Math.max(1000, events.at(-1)?.t ?? 0);
+		const samples: { time: number; wpm: number; raw: number }[] = [];
+		const errors: number[] = [];
+		let eventIndex = 0;
+		let peakWpm = 20;
+		const sampleTimes: number[] = [];
+		for (let time = 1000; time < maxTime; time += 1000) sampleTimes.push(time);
+		sampleTimes.push(maxTime);
+		for (const time of sampleTimes) {
+			while (eventIndex < events.length && events[eventIndex].t <= time) {
+				const event = events[eventIndex];
+				if (event.k === '\b') buffer.pop();
+				else if (event.k === SKIP_WORD_KEY) {
+					if (buffer.length > 0 && buffer.length < promptRunes.length && promptRunes[buffer.length - 1] !== ' ') {
+						errors.push(event.t);
+						while (buffer.length < promptRunes.length && promptRunes[buffer.length] !== ' ') buffer.push('\ufffd');
+						if (buffer.length < promptRunes.length && promptRunes[buffer.length] === ' ') buffer.push(' ');
+					}
+				} else {
+					for (const char of Array.from(event.k)) {
+						if (char !== promptRunes[buffer.length]) errors.push(event.t);
+						buffer.push(char);
+					}
+				}
+				eventIndex++;
 			}
-			else buffer.push(...Array.from(event.k));
 			const correct = buffer.reduce((count, char, position) => count + Number(char === promptRunes[position]), 0);
-			const wpm = event.t > 0 ? (correct / 5 / (event.t / 60000)) : 0;
-			maxWpm = Math.max(maxWpm, wpm);
-			points.push({ x: (event.t / maxTime) * 100, y: wpm });
+			const wpm = correct / 5 / (time / 60000);
+			const rawChars = events.slice(0, eventIndex).filter((event) => event.t > time - 1000 && event.k !== '\b' && event.k !== SKIP_WORD_KEY).reduce((count, event) => count + Array.from(event.k).length, 0);
+			const raw = rawChars * 12;
+			peakWpm = Math.max(peakWpm, wpm, raw);
+			samples.push({ time, wpm, raw });
 		}
+		const points = (value: 'wpm' | 'raw') => samples.map((sample) => `${((sample.time / maxTime) * 100).toFixed(2)},${(46 - (sample[value] / peakWpm) * 42).toFixed(2)}`).join(' ');
 		return {
-			points: points.map((point) => `${point.x.toFixed(2)},${(46 - (point.y / maxWpm) * 42).toFixed(2)}`).join(' '),
-			maxWpm: Math.round(maxWpm)
+			wpmPoints: points('wpm'),
+			rawPoints: points('raw'),
+			errors: errors.map((time) => (time / maxTime) * 100),
+			maxWpm: Math.round(peakWpm)
 		};
 	}
 
@@ -219,9 +238,12 @@
 	<section class="grid top-grid">
 		<div class="card timeline">
 			<div class="section-head"><h2>Typing pace</h2><span>{timeline.maxWpm} peak WPM</span></div>
-			<svg viewBox="0 0 100 48" preserveAspectRatio="none" role="img" aria-label="Typing pace over time">
+			<div class="legend"><span class="wpm">WPM</span><span class="raw">raw</span><span class="error">errors</span></div>
+			<svg viewBox="0 0 100 48" preserveAspectRatio="none" role="img" aria-label="WPM, raw WPM, and typing errors over time">
 				<line x1="0" y1="46" x2="100" y2="46" />
-				<polyline points={timeline.points} />
+				<polyline class="raw-line" points={timeline.rawPoints} />
+				<polyline class="wpm-line" points={timeline.wpmPoints} />
+				{#each timeline.errors as x}<line class="error-mark" x1={x} y1="44" x2={x} y2="48" />{/each}
 			</svg>
 			<div class="axis"><span>start</span><span>{duration(analytics.durationMs)}</span></div>
 		</div>
@@ -306,7 +328,17 @@
 	.grid .card { margin-top: 0; }
 	.timeline svg { display: block; width: 100%; height: 150px; margin-top: 1rem; overflow: visible; }
 	.timeline line { stroke: var(--border); stroke-width: 0.8; }
-	.timeline polyline { fill: none; stroke: var(--accent); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+	.legend { display: flex; gap: 0.8rem; margin-top: 0.6rem; color: var(--muted); font-size: 0.75rem; }
+	.legend span::before { content: ''; display: inline-block; width: 0.8rem; margin-right: 0.35rem; border-top: 2px solid currentColor; vertical-align: middle; }
+	.legend .wpm { color: var(--accent); }
+	.legend .raw { color: var(--muted); }
+	.legend .raw::before { border-top-style: dashed; }
+	.legend .error { color: var(--error); }
+	.legend .error::before { height: 0.8rem; width: 0; border-top: 0; border-left: 2px solid currentColor; }
+	.timeline polyline { fill: none; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+	.timeline .wpm-line { stroke: var(--accent); }
+	.timeline .raw-line { stroke: var(--muted); stroke-dasharray: 3 2; }
+	.timeline .error-mark { stroke: var(--error); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
 	.axis { margin-top: 0.2rem; }
 	.rhythm-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 1rem; }
 	.rhythm-stats strong { color: var(--text); display: block; font-size: 1rem; }
