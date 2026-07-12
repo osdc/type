@@ -258,17 +258,25 @@ func TestGradeExpandsWordSkip(t *testing.T) {
 }
 
 func TestGradeExpandsFinalWordSkip(t *testing.T) {
-	ks := []Keystroke{{K: "h", T: 1}, {K: "i", T: 2}, {K: " ", T: 3}, {K: SkipWordKey, T: 4}}
+	ks := []Keystroke{{K: "h", T: 1}, {K: "i", T: 2}, {K: " ", T: 3}, {K: "t", T: 4}, {K: SkipWordKey, T: 5}}
 	g := Grade("hi there", ks)
-	if g.Correct != 3 || g.Incorrect != 5 || g.TypedLen != 8 {
+	if g.Correct != 4 || g.Incorrect != 4 || g.TypedLen != 8 {
 		t.Fatalf("Grade = %+v", g)
 	}
 }
 
-func TestGradeBackspaceAfterSkip(t *testing.T) {
-	ks := []Keystroke{{K: SkipWordKey, T: 1}, {K: "\b", T: 2}, {K: "x", T: 3}}
+func TestGradeIgnoresSkipAtWordStart(t *testing.T) {
+	ks := []Keystroke{{K: SkipWordKey, T: 1}, {K: "x", T: 2}}
 	g := Grade("hello world", ks)
-	if g.Correct != 0 || g.Incorrect != 6 || g.TypedLen != 6 {
+	if g.Correct != 0 || g.Incorrect != 1 || g.TypedLen != 1 {
+		t.Fatalf("Grade = %+v", g)
+	}
+}
+
+func TestGradeIgnoresSkipAfterDelimiter(t *testing.T) {
+	ks := []Keystroke{{K: "h", T: 1}, {K: "i", T: 2}, {K: " ", T: 3}, {K: SkipWordKey, T: 4}, {K: "x", T: 5}}
+	g := Grade("hi there", ks)
+	if g.Correct != 3 || g.Incorrect != 1 || g.TypedLen != 4 {
 		t.Fatalf("Grade = %+v", g)
 	}
 }

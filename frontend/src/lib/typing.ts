@@ -13,6 +13,7 @@ export function applyTypingKey(prompt: string[], state: TypingState, key: string
 		return { typed, skipped };
 	}
 	if (key === SKIP_WORD_KEY) {
+		if (!isWordSkip(prompt, state.typed.length, ' ')) return state;
 		const typed = [...state.typed];
 		const skipped = new Set(state.skipped);
 		while (typed.length < prompt.length && prompt[typed.length] !== ' ') {
@@ -28,5 +29,5 @@ export function applyTypingKey(prompt: string[], state: TypingState, key: string
 }
 
 export function isWordSkip(prompt: string[], position: number, key: string) {
-	return key === ' ' && position < prompt.length && prompt[position] !== ' ';
+	return key === ' ' && position > 0 && position < prompt.length && prompt[position - 1] !== ' ' && prompt[position] !== ' ';
 }

@@ -474,11 +474,6 @@
 		pointer-events: none;
 		transition: transform 72ms linear, height 72ms linear;
 		will-change: transform, height;
-		animation: blink 1s step-end infinite;
-	}
-	@keyframes blink {
-		0%, 50% { opacity: 1; }
-		51%, 100% { opacity: 0; }
 	}
 	.board {
 		border-left: 1px solid var(--border);
