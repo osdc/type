@@ -36,6 +36,10 @@
 	let durationMs = $state(0);
 	let timeLeft = $state(0);
 	let promptEl = $state<HTMLDivElement | null>(null);
+	let cursorX = $state(0);
+	let cursorY = $state(0);
+	let cursorHeight = $state(0);
+	let cursorFrame = 0;
 
 	let client: RunClient | null = null;
 	let countdownTimer: ReturnType<typeof setInterval> | null = null;
@@ -98,8 +102,23 @@
 
 	$effect(() => {
 		void visibleLength;
+		void promptChars.length;
 		promptEl?.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
+		if (cursorFrame) cancelAnimationFrame(cursorFrame);
+		cursorFrame = requestAnimationFrame(syncCursor);
 	});
+
+	function syncCursor() {
+		if (!promptEl) return;
+		const root = promptEl.getBoundingClientRect();
+		const active = promptEl.querySelector<HTMLElement>(`[data-char-index="${visibleLength}"]`);
+		const previous = promptEl.querySelector<HTMLElement>(`[data-char-index="${visibleLength - 1}"]`);
+		const box = active?.getBoundingClientRect() ?? previous?.getBoundingClientRect();
+		if (!box) return;
+		cursorX = (active ? box.left : box.right) - root.left;
+		cursorY = box.top - root.top;
+		cursorHeight = box.height;
+	}
 	const canRace = $derived(
 		competition.status === 'open' && creditsLeft > 0 && (phase === 'idle' || phase === 'result')
 	);
@@ -309,7 +328,10 @@
 		return typed[i] === promptChars[i] ? 'ok' : 'bad';
 	}
 
-	onDestroy(cleanup);
+	onDestroy(() => {
+		if (cursorFrame) cancelAnimationFrame(cursorFrame);
+		cleanup();
+	});
 </script>
 
 <svelte:window onkeydown={onKeydown} onbeforeunload={phase === 'racing' || phase === 'grading' ? (e) => e.preventDefault() : undefined} />
@@ -359,7 +381,8 @@
 		<div class="live">
 			<div class="prompt-col">
 				<div class="prompt" class:grading={phase === 'grading'} class:scroll={isTimeMode} bind:this={promptEl}>
-					{#each promptChars as ch, i (i)}<span class={charClass(i)}>{ch}</span>{/each}
+					{#each promptChars as ch, i (i)}<span data-char-index={i} class={charClass(i)}>{ch}</span>{/each}
+					<i class="typing-caret" style="transform:translate3d({cursorX}px,{cursorY}px,0);height:{cursorHeight}px"></i>
 				</div>
 				<KeySimKeyboard bind:this={keyboard} height={280} />
 			</div>
@@ -411,6 +434,7 @@
 		margin-top: 0.5rem;
 	}
 	.prompt {
+		position: relative;
 		font-size: 1.15rem;
 		line-height: 1.9rem;
 		color: var(--muted);
@@ -441,17 +465,15 @@
 		color: var(--error);
 		text-decoration: underline;
 	}
-	.prompt .cur {
-		position: relative;
-	}
-	.prompt .cur::after {
-		content: '';
+	.typing-caret {
 		position: absolute;
 		left: 0;
 		top: 0;
 		width: 2px;
-		height: 1.4em;
 		background: var(--accent);
+		pointer-events: none;
+		transition: transform 72ms linear, height 72ms linear;
+		will-change: transform, height;
 		animation: blink 1s step-end infinite;
 	}
 	@keyframes blink {

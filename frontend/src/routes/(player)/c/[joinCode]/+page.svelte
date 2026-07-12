@@ -27,6 +27,10 @@
 	let durationMs = $state(0);
 	let timeLeft = $state(0);
 	let promptEl = $state<HTMLDivElement | null>(null);
+	let cursorX = $state(0);
+	let cursorY = $state(0);
+	let cursorHeight = $state(0);
+	let cursorFrame = 0;
 
 	let client: RunClient | null = null;
 	let gradingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -91,8 +95,23 @@
 
 	$effect(() => {
 		void visibleLength;
+		void promptChars.length;
 		promptEl?.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
+		if (cursorFrame) cancelAnimationFrame(cursorFrame);
+		cursorFrame = requestAnimationFrame(syncCursor);
 	});
+
+	function syncCursor() {
+		if (!promptEl) return;
+		const root = promptEl.getBoundingClientRect();
+		const active = promptEl.querySelector<HTMLElement>(`[data-char-index="${visibleLength}"]`);
+		const previous = promptEl.querySelector<HTMLElement>(`[data-char-index="${visibleLength - 1}"]`);
+		const box = active?.getBoundingClientRect() ?? previous?.getBoundingClientRect();
+		if (!box) return;
+		cursorX = (active ? box.left : box.right) - root.left;
+		cursorY = box.top - root.top;
+		cursorHeight = box.height;
+	}
 
 	async function enroll() {
 		error = '';
@@ -278,6 +297,7 @@
 	}
 
 	onDestroy(() => {
+		if (cursorFrame) cancelAnimationFrame(cursorFrame);
 		clearGradingTimer();
 		cleanupClient();
 	});
@@ -323,7 +343,8 @@
 			<div class="timer" class:low={timeLeft <= 5}>{timeLeft}s</div>
 		{/if}
 		<div class="prompt" class:grading={phase === 'grading'} class:scroll={isTimeMode} bind:this={promptEl}>
-			{#each promptChars as ch, i (i)}<span class={charClass(i)}>{ch}</span>{/each}
+			{#each promptChars as ch, i (i)}<span data-char-index={i} class={charClass(i)}>{ch}</span>{/each}
+			<i class="typing-caret" style="transform:translate3d({cursorX}px,{cursorY}px,0);height:{cursorHeight}px"></i>
 		</div>
 		<KeySimKeyboard bind:this={keyboard} height={280} />
 	{:else if phase === 'connecting'}
@@ -362,6 +383,7 @@
 		margin-bottom: 0.5rem;
 	}
 	.prompt {
+		position: relative;
 		font-size: 1.2rem;
 		line-height: 2rem;
 		letter-spacing: 0.5px;
@@ -393,17 +415,15 @@
 		color: var(--error);
 		text-decoration: underline;
 	}
-	.prompt .cur {
-		position: relative;
-	}
-	.prompt .cur::after {
-		content: '';
+	.typing-caret {
 		position: absolute;
 		left: 0;
 		top: 0;
 		width: 2px;
-		height: 1.4em;
 		background: var(--accent);
+		pointer-events: none;
+		transition: transform 72ms linear, height 72ms linear;
+		will-change: transform, height;
 		animation: blink 1s step-end infinite;
 	}
 	@keyframes blink {
