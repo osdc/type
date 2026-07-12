@@ -160,7 +160,9 @@ export function initKeyboard(container: HTMLElement, themeName: KeyThemeName = '
 		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 		container.appendChild(renderer.domElement);
 		const camera = new THREE.PerspectiveCamera(52, 1, 1, 1000);
-		camera.position.set(0, 9, 11);
+		const camPitch = THREE.MathUtils.degToRad(35);
+		const camDist = 14;
+		camera.position.set(0, 1 + camDist * Math.sin(camPitch), camDist * Math.cos(camPitch));
 		camera.lookAt(0, 1, 0);
 		scene.add(new THREE.AmbientLight(0xffffff, .5));
 		const primary = new THREE.DirectionalLight(0xdddddd, .7); primary.position.set(5, 10, 10); scene.add(primary);
@@ -234,8 +236,7 @@ export function initKeyboard(container: HTMLElement, themeName: KeyThemeName = '
 			const width = Math.max(1, container.clientWidth);
 			const height = Math.max(1, container.clientHeight);
 			camera.aspect = width / height;
-			const fit = Math.max(1, 1.3 / camera.aspect);
-			camera.position.set(0, 1 + 8 * fit, 11 * fit);
+			camera.position.set(0, 1 + camDist * Math.sin(camPitch), camDist * Math.cos(camPitch));
 			camera.lookAt(0, 1, 0);
 			camera.updateProjectionMatrix();
 			renderer.setSize(width, height, false);
