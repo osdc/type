@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import layoutData from './config/layout_100.json';
-import keymapData from './config/keymap_100.json';
+import layoutData from './config/layout_75.json';
+import keymapData from './config/keymap_75.json';
 import legends from './config/cherry.json';
 import qmkCodes from './config/qmk_codes.json';
 import groups from './config/groups.json';
@@ -123,19 +123,13 @@ function square(x: number, y: number, w: number, h: number): THREE.Path {
 	return path;
 }
 
-function arrows(x: number, y: number): THREE.Path {
-	const path = new THREE.Path();
-	path.moveTo(x - .05, y + .05); path.lineTo(x - .05, y - 1.05); path.lineTo(x + .95, y - 1.05); path.lineTo(x + .95, y - .05); path.lineTo(x + 2.05, y - .05); path.lineTo(x + 2.05, y + .95); path.lineTo(x - .05, y + .95); path.lineTo(x - .05, y + .05);
-	return path;
-}
-
 function caseMesh(textures: THREE.Texture[]): THREE.Mesh {
 	const bezel = .25;
 	const width = (layoutData as { width: number }).width + bezel * 2;
 	const depth = (layoutData as { height: number }).height + bezel * 2;
 	const shape = new THREE.Shape();
 	shape.moveTo(0, 0); shape.lineTo(width, 0); shape.lineTo(width, depth); shape.lineTo(0, depth); shape.lineTo(0, 0);
-	shape.holes = [square(bezel, bezel, 1, 1), square(bezel + 2, bezel, 4, 1), square(bezel + 6.5, bezel, 4, 1), square(bezel + 11, bezel, 4, 1), square(bezel + 15.25, bezel + 1.25, 3, 2), arrows(bezel + 15.25, bezel + 6.2), square(bezel, bezel + 1.25, 15, 5), square(bezel + 18.5, bezel + 1.25, 4, 5)];
+	shape.holes = layout.map((key) => square(bezel + key.x, bezel + key.y, key.w || 1, key.h || 1));
 	const geometry = new THREE.ExtrudeGeometry(shape, { depth: 1, steps: 1, bevelEnabled: true, bevelSize: .04, bevelThickness: .04, bevelSegments: 1 });
 	geometry.vertices.forEach((vertex) => { if (vertex.z > .5 && vertex.y < .7) vertex.z += .67; });
 	geometry.faces.forEach((face) => { face.materialIndex = face.normal.z ? 0 : 1; });
