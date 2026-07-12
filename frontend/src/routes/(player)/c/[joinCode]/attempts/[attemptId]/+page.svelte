@@ -8,6 +8,7 @@
 	const promptChars = $derived(Array.from(analytics.prompt));
 	let replayIndex = $state(0);
 	let replaying = $state(false);
+	let replaySpeed = $state(1);
 	let replayTimer: ReturnType<typeof setTimeout> | null = null;
 
 	function reconstruct(prompt: string, events: AttemptKeystroke[], end = events.length) {
@@ -145,7 +146,7 @@
 		}
 		const current = analytics.keystrokes[replayIndex];
 		const previous = analytics.keystrokes[replayIndex - 1];
-		const delay = Math.max(20, Math.min(800, current.t - (previous?.t ?? 0)));
+		const delay = Math.max(8, Math.min(800, current.t - (previous?.t ?? 0)) / replaySpeed);
 		replayTimer = setTimeout(() => {
 			replayIndex++;
 			playNext();
@@ -165,6 +166,13 @@
 	function stepReplay(amount: number) {
 		clearReplay();
 		replayIndex = Math.max(0, Math.min(analytics.keystrokes.length, replayIndex + amount));
+	}
+
+	function setReplaySpeed(speed: number) {
+		replaySpeed = speed;
+		if (!replaying) return;
+		if (replayTimer) clearTimeout(replayTimer);
+		playNext();
 	}
 
 	function duration(value: number) {
@@ -236,6 +244,9 @@
 			<button onclick={() => stepReplay(-1)} disabled={replayIndex === 0}>Previous</button>
 			<button class="primary" onclick={toggleReplay}>{replaying ? 'Pause' : replayIndex >= analytics.keystrokes.length ? 'Replay again' : 'Play'}</button>
 			<button onclick={() => stepReplay(1)} disabled={replayIndex >= analytics.keystrokes.length}>Next</button>
+			<button class:active={replaySpeed === 1} onclick={() => setReplaySpeed(1)}>1x</button>
+			<button class:active={replaySpeed === 2} onclick={() => setReplaySpeed(2)}>2x</button>
+			<button class:active={replaySpeed === 4} onclick={() => setReplaySpeed(4)}>4x</button>
 		</div>
 	</section>
 
@@ -307,6 +318,7 @@
 	.replay-prompt .cursor { position: relative; }
 	.replay-prompt .cursor::after { content: ''; position: absolute; left: 0; top: 0; width: 2px; height: 1.4em; background: var(--accent); }
 	.controls { justify-content: flex-start; }
+	.controls button.active { border-color: var(--accent); color: var(--accent); }
 	.words { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 1rem; }
 	.word { border: 1px solid var(--border); border-radius: 999px; padding: 0.25rem 0.5rem; }
 	.word.ok { color: var(--correct); }
