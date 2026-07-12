@@ -127,7 +127,7 @@ func reconstructPrompt(prompt string, ks []Keystroke) []rune {
 			continue
 		}
 		if k.K == SkipWordKey {
-			if len(buf) == 0 || len(buf) >= len(want) || want[len(buf)-1] == ' ' || want[len(buf)] == ' ' {
+			if len(buf) == 0 || len(buf) >= len(want) || want[len(buf)-1] == ' ' {
 				continue
 			}
 			for len(buf) < len(want) && want[len(buf)] != ' ' {

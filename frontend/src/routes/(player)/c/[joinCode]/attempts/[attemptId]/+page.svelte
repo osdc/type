@@ -18,7 +18,7 @@
 			const event = events[i];
 			if (event.k === '\b') chars.pop();
 			else if (event.k === SKIP_WORD_KEY) {
-				if (chars.length === 0 || chars.length >= expected.length || expected[chars.length - 1] === ' ' || expected[chars.length] === ' ') continue;
+				if (chars.length === 0 || chars.length >= expected.length || expected[chars.length - 1] === ' ') continue;
 				while (chars.length < expected.length && expected[chars.length] !== ' ') chars.push('\ufffd');
 				if (chars.length < expected.length && expected[chars.length] === ' ') chars.push(' ');
 			}
@@ -77,7 +77,7 @@
 			const event = events[index];
 			if (event.k === '\b') buffer.pop();
 			else if (event.k === SKIP_WORD_KEY) {
-				if (buffer.length === 0 || buffer.length >= promptRunes.length || promptRunes[buffer.length - 1] === ' ' || promptRunes[buffer.length] === ' ') continue;
+				if (buffer.length === 0 || buffer.length >= promptRunes.length || promptRunes[buffer.length - 1] === ' ') continue;
 				while (buffer.length < promptRunes.length && promptRunes[buffer.length] !== ' ') buffer.push('\ufffd');
 				if (buffer.length < promptRunes.length && promptRunes[buffer.length] === ' ') buffer.push(' ');
 			}

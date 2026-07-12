@@ -257,6 +257,14 @@ func TestGradeExpandsWordSkip(t *testing.T) {
 	}
 }
 
+func TestGradeAdvancesAfterCompletedWord(t *testing.T) {
+	ks := []Keystroke{{K: "h", T: 1}, {K: "i", T: 2}, {K: SkipWordKey, T: 3}, {K: "t", T: 4}}
+	g := Grade("hi there", ks)
+	if g.Correct != 4 || g.Incorrect != 0 || g.TypedLen != 4 {
+		t.Fatalf("Grade = %+v", g)
+	}
+}
+
 func TestGradeExpandsFinalWordSkip(t *testing.T) {
 	ks := []Keystroke{{K: "h", T: 1}, {K: "i", T: 2}, {K: " ", T: 3}, {K: "t", T: 4}, {K: SkipWordKey, T: 5}}
 	g := Grade("hi there", ks)

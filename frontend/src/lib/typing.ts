@@ -29,5 +29,5 @@ export function applyTypingKey(prompt: string[], state: TypingState, key: string
 }
 
 export function isWordSkip(prompt: string[], position: number, key: string) {
-	return key === ' ' && position > 0 && position < prompt.length && prompt[position - 1] !== ' ' && prompt[position] !== ' ';
+	return key === ' ' && position > 0 && position < prompt.length && prompt[position - 1] !== ' ';
 }
