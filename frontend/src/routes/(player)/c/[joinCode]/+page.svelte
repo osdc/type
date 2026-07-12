@@ -279,8 +279,8 @@
 			if (isWordSkip(promptChars, typed.length, e.key)) {
 				applyKey(SKIP_WORD_KEY);
 				client.recordSkipWord();
-				return;
 			}
+			return;
 		}
 
 		if (e.key.length === 1) {
