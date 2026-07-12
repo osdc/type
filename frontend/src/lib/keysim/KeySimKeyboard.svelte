@@ -1,28 +1,37 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { initKeyboard, type KeyboardHandle } from './keyboard';
+	import type { KeyThemeName } from './themes';
 
-	let { height = 280, class: className = '' }: {
+	let { height = 280, theme = 'dolch', class: className = '' }: {
 		height?: number;
+		theme?: KeyThemeName;
 		class?: string;
 	} = $props();
 
 	let container: HTMLDivElement;
 	let handle: KeyboardHandle | null = null;
+	let mounted = $state(false);
 
 	onMount(() => {
-		let mounted = true;
-		void (async () => {
-			try {
-				await document.fonts.load('80px legends');
-				if (!mounted) return;
-				handle = initKeyboard(container);
-			} catch (e) {
-				console.error('keyboard init failed', e);
-			}
-		})();
+		mounted = true;
 		return () => {
 			mounted = false;
+			handle?.destroy();
+			handle = null;
+		};
+	});
+
+	$effect(() => {
+		if (!mounted) return;
+		const selectedTheme = theme;
+		let cancelled = false;
+		void (async () => {
+			await document.fonts.load('80px legends');
+			if (!cancelled) handle = initKeyboard(container, selectedTheme);
+		})();
+		return () => {
+			cancelled = true;
 			handle?.destroy();
 			handle = null;
 		};

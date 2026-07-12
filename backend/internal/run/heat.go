@@ -178,7 +178,7 @@ func (h *heat) start(ctx context.Context) {
 	// than the generic max-race ceiling.
 	closeAfter := maxRace
 	if d := RaceDurationMs(h.comp); d > 0 {
-		closeAfter = time.Duration(d)*time.Millisecond + 3*time.Second
+		closeAfter += time.Duration(d)*time.Millisecond + 3*time.Second
 	}
 
 	// Activate at startsAt, then run the tick loop.
@@ -262,8 +262,8 @@ func (m *HeatManager) ingest(ctx context.Context, mem *heatMember, h *heat, msg 
 
 	g := anticheat.Grade(h.prompt, mem.ks)
 	mem.progress = g.Correct
-	if serverElapsed > 0 {
-		mem.wpm = round1((float64(g.Correct) / 5.0) / (float64(serverElapsed) / 60000.0))
+	if duration := activeDuration(mem.ks); duration > 0 {
+		mem.wpm = round1((float64(g.Correct) / 5.0) / (float64(duration) / 60000.0))
 	}
 	return ""
 }

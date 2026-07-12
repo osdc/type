@@ -29,8 +29,8 @@ func wordCountFor(lengthType string, value int) int {
 		if n < 50 {
 			n = 50
 		}
-		if n > 800 {
-			n = 800
+		if n > 2400 {
+			n = 2400
 		}
 		return n
 	default: // words

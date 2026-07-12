@@ -7,9 +7,6 @@
 
 <section class="hero">
 	<h1>Speed Typing Competitions</h1>
-	<p class="muted">
-		Freshly generated prompts every run. The server owns the prompt, the clock, and the score.
-	</p>
 	{#if !data.player}
 		<p>
 			<a class="btn primary" href="/auth/github/login">Sign in with GitHub</a> to join or host a

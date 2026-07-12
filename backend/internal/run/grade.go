@@ -26,10 +26,8 @@ type GradeOutput struct {
 // batch satisfied the arrival envelope (checked during streaming). A rejected
 // run still scores 0 but is graded so the credit can be burned.
 //
-// fixedDurationMs is > 0 for time-mode runs: the clock, not the prompt, ends the
-// run, so the run is graded over exactly that window. Keystrokes that land after
-// the window are dropped (the server owns the clock) and WPM is computed over the
-// fixed duration rather than the active typing span.
+// fixedDurationMs is > 0 for time-mode runs: the clock starts at the first
+// keystroke, not when the prompt opens. The run is graded over that fixed window.
 func GradeRun(prompt string, ks []anticheat.Keystroke, envelopeOK bool, accuracyFloor float64, fixedDurationMs int64) GradeOutput {
 	var duration int64
 	if fixedDurationMs > 0 {
@@ -81,13 +79,20 @@ func GradeRun(prompt string, ks []anticheat.Keystroke, envelopeOK bool, accuracy
 	return out
 }
 
-// clampKeystrokes returns only the keystrokes whose timestamp falls within the
-// fixed window [0, durationMs]. Used for time-mode grading so a client cannot
-// gain by typing past the clock.
+// clampKeystrokes returns only the keystrokes within durationMs of the first key.
 func clampKeystrokes(ks []anticheat.Keystroke, durationMs int64) []anticheat.Keystroke {
+	if len(ks) == 0 {
+		return nil
+	}
+	first := ks[0].T
+	for _, k := range ks[1:] {
+		if k.T < first {
+			first = k.T
+		}
+	}
 	out := make([]anticheat.Keystroke, 0, len(ks))
 	for _, k := range ks {
-		if k.T <= durationMs {
+		if k.T >= first && k.T <= first+durationMs {
 			out = append(out, k)
 		}
 	}

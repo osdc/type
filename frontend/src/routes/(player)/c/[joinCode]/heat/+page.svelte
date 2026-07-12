@@ -12,6 +12,7 @@
 	import type { EnrollmentView } from '$lib/types';
 	import Modal from '$lib/components/Modal.svelte';
 	import { KeySimKeyboard } from '$lib/keysim';
+	import { keyThemes, type KeyThemeName } from '$lib/keysim/themes';
 	import { applyTypingKey, isWordSkip, SKIP_WORD_KEY } from '$lib/typing';
 
 	let { data } = $props();
@@ -35,6 +36,7 @@
 	let result = $state<RunResult | null>(null);
 	let durationMs = $state(0);
 	let timeLeft = $state(0);
+	let timeStarted = $state(false);
 	let promptEl = $state<HTMLDivElement | null>(null);
 	let cursorX = $state(0);
 	let cursorY = $state(0);
@@ -47,6 +49,7 @@
 	let raceTimer: ReturnType<typeof setTimeout> | null = null;
 	let tickTimer: ReturnType<typeof setInterval> | null = null;
 	let keyboard = $state<typeof KeySimKeyboard.prototype | null>(null);
+	let keyboardTheme = $state<KeyThemeName>('dolch');
 
 	let confirmQuit = $state(false);
 	let pendingUrl = $state<string | null>(null);
@@ -95,6 +98,7 @@
 	const creditsLeft = $derived(enrollment?.creditsLeft ?? 0);
 	const promptChars = $derived([...prompt]);
 	const isTimeMode = $derived(durationMs > 0);
+	const activeTheme = $derived(keyThemes[keyboardTheme]);
 
 	$effect(() => {
 		enrollment = data.enrollment;
@@ -142,6 +146,7 @@
 		board = [];
 		durationMs = 0;
 		timeLeft = 0;
+		timeStarted = false;
 		phase = 'lobby';
 		confirmQuit = false;
 		pendingUrl = null;
@@ -161,7 +166,6 @@
 				onStart: () => {
 					stopCountdown();
 					phase = 'racing';
-					if (durationMs > 0) startRaceTimer(durationMs);
 				},
 				onTick: (b: BoardEntry[]) => {
 					board = b;
@@ -220,12 +224,17 @@
 
 	function startRaceTimer(ms: number) {
 		clearRaceTimers();
+		timeStarted = true;
 		const deadline = Date.now() + ms;
 		timeLeft = Math.ceil(ms / 1000);
 		tickTimer = setInterval(() => {
 			timeLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
 		}, 200);
 		raceTimer = setTimeout(() => submitRun(), ms);
+	}
+
+	function startTimeOnFirstKey() {
+		if (isTimeMode && !timeStarted) startRaceTimer(durationMs);
 	}
 
 	function submitRun() {
@@ -300,6 +309,7 @@
 		if (e.key === 'Backspace') {
 			e.preventDefault();
 			if (typed.length > 0) {
+				startTimeOnFirstKey();
 				applyKey('\b');
 				client.recordKey('\b');
 			}
@@ -309,6 +319,7 @@
 		if (e.key === ' ') {
 			e.preventDefault();
 			if (isWordSkip(promptChars, typed.length, e.key)) {
+				startTimeOnFirstKey();
 				applyKey(SKIP_WORD_KEY);
 				client.recordSkipWord();
 			}
@@ -317,6 +328,7 @@
 
 		if (e.key.length === 1) {
 			e.preventDefault();
+			startTimeOnFirstKey();
 			applyKey(e.key);
 			client.recordKey(e.key);
 		}
@@ -375,16 +387,19 @@
 			<p class="muted">Get ready…</p>
 		</div>
 	{:else if phase === 'racing' || phase === 'grading'}
-		{#if isTimeMode}
-			<div class="timer" class:low={timeLeft <= 5}>{timeLeft}s</div>
-		{/if}
 		<div class="live">
 			<div class="prompt-col">
-				<div class="prompt" class:grading={phase === 'grading'} class:scroll={isTimeMode} bind:this={promptEl}>
-					{#each promptChars as ch, i (i)}<span data-char-index={i} class={charClass(i)}>{ch}</span>{/each}
-					<i class="typing-caret" style="transform:translate3d({cursorX}px,{cursorY}px,0);height:{cursorHeight}px"></i>
+				<div class="typing-stage" style:--stage-bg={activeTheme.stage} style:--stage-glow={activeTheme.stageGlow} style:--stage-text={activeTheme.text} style:--stage-muted={activeTheme.muted} style:--stage-accent={activeTheme.accent} style:--stage-correct={activeTheme.correct} style:--stage-error={activeTheme.error} style:--stage-caret={activeTheme.caret}>
+					<div class="stage-bar">
+						<div><span class="stage-kicker">LIVE RACE</span>{#if isTimeMode}<strong class:low={timeStarted && timeLeft <= 5}>{timeStarted ? `${timeLeft}s` : 'ready'}</strong>{/if}</div>
+						<label class="theme-picker"><span class="palette" aria-label={`${activeTheme.label} palette`}>{#each [activeTheme.swatches.base.background, activeTheme.swatches.mods.background, activeTheme.accent, activeTheme.active.background] as color}<i style:background={color}></i>{/each}</span>Theme <select bind:value={keyboardTheme}>{#each Object.entries(keyThemes) as [value, theme]}<option value={value}>{theme.label}</option>{/each}</select></label>
+					</div>
+					<div class="prompt" class:grading={phase === 'grading'} class:scroll={isTimeMode} bind:this={promptEl}>
+						{#each promptChars as ch, i (i)}<span data-char-index={i} class={charClass(i)}>{ch}</span>{/each}
+						<i class="typing-caret" style="transform:translate3d({cursorX}px,{cursorY}px,0);height:{cursorHeight}px"></i>
+					</div>
+					<div class="keyboard-well"><KeySimKeyboard bind:this={keyboard} theme={keyboardTheme} height={350} /></div>
 				</div>
-				<KeySimKeyboard bind:this={keyboard} height={280} />
 			</div>
 			<div class="board">
 				<h3>Live</h3>
@@ -437,7 +452,7 @@
 		position: relative;
 		font-size: 1.15rem;
 		line-height: 1.9rem;
-		color: var(--muted);
+		color: var(--stage-muted);
 		user-select: none;
 		margin-bottom: 0.25rem;
 	}
@@ -459,10 +474,10 @@
 		color: var(--error);
 	}
 	.prompt .ok {
-		color: var(--correct);
+		color: var(--stage-correct);
 	}
 	.prompt .bad {
-		color: var(--error);
+		color: var(--stage-error);
 		text-decoration: underline;
 	}
 	.typing-caret {
@@ -470,11 +485,21 @@
 		left: 0;
 		top: 0;
 		width: 2px;
-		background: var(--accent);
+		background: var(--stage-caret);
 		pointer-events: none;
 		transition: transform 72ms linear, height 72ms linear;
 		will-change: transform, height;
 	}
+	.typing-stage { --stage-bg: var(--surface); --stage-glow: var(--surface-2); --stage-text: var(--text); --stage-muted: var(--muted); --stage-accent: var(--accent); --stage-correct: var(--correct); --stage-error: var(--error); --stage-caret: var(--accent); overflow: hidden; padding: 1.25rem; border: 1px solid color-mix(in srgb, var(--stage-accent) 28%, transparent); border-radius: 16px; background: radial-gradient(ellipse at 50% 100%, var(--stage-glow), transparent 60%), var(--stage-bg); box-shadow: inset 0 1px rgba(255,255,255,.08), 0 20px 50px rgba(0,0,0,.25); }
+	.stage-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; color: var(--stage-text); }
+	.stage-kicker { display: block; color: var(--stage-accent); font-size: .65rem; font-weight: 700; letter-spacing: .14em; }
+	.stage-bar strong { display: block; margin-top: .2rem; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+	.stage-bar strong.low { color: var(--stage-error); }
+	.theme-picker { display: flex; align-items: center; gap: .4rem; color: var(--stage-muted); font-size: .72rem; }
+	.theme-picker select { padding: .3rem .4rem; color: var(--stage-text); background: color-mix(in srgb, var(--stage-bg) 72%, white); border-color: color-mix(in srgb, var(--stage-accent) 35%, transparent); }
+	.palette { display: inline-flex; overflow: hidden; border: 1px solid color-mix(in srgb, var(--stage-text) 28%, transparent); border-radius: 999px; }
+	.palette i { display: block; width: .55rem; height: .55rem; }
+	.keyboard-well { margin: .8rem -.8rem -1rem; min-height: 240px; }
 	.board {
 		border-left: 1px solid var(--border);
 		padding-left: 1rem;
@@ -533,5 +558,9 @@
 	}
 	.err {
 		color: var(--error);
+	}
+	@media (max-width: 700px) {
+		.live { grid-template-columns: 1fr; }
+		.board { border-left: 0; border-top: 1px solid var(--border); padding-left: 0; padding-top: 1rem; }
 	}
 </style>

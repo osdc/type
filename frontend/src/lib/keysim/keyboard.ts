@@ -5,6 +5,7 @@ import legends from './config/cherry.json';
 import qmkCodes from './config/qmk_codes.json';
 import groups from './config/groups.json';
 import modernDolch from './config/modern_dolch.json';
+import { keyThemes, type KeyThemeName } from './themes';
 import albedoUrl from './assets/brushed-metal_albedo-512.png';
 import roughnessUrl from './assets/brushed-metal_roughness-512.png';
 import aoUrl from './assets/brushed-metal_ao-512.png';
@@ -26,8 +27,7 @@ const layout = (layoutData as { layouts: { LAYOUT: { layout: KeyDef[] } }; width
 const keymap = (keymapData as { layers: string[][] }).layers[0];
 const legendChars = (legends as { chars: Record<string, string> }).chars;
 const mods = new Set((groups as { mods: string[] }).mods);
-const colorway = (modernDolch as { swatches: Record<string, { background: string; color: string }> }).swatches;
-const overrides = (modernDolch as { override: Record<string, keyof typeof colorway> }).override;
+const overrides = (modernDolch as { override: Record<string, string> }).override;
 const INITIAL = 0;
 const PRESSED = 1;
 const UP = 2;
@@ -123,7 +123,7 @@ function square(x: number, y: number, w: number, h: number): THREE.Path {
 	return path;
 }
 
-function caseMesh(textures: THREE.Texture[]): THREE.Mesh {
+function caseMesh(textures: THREE.Texture[], color: string): THREE.Mesh {
 	const bezel = .25;
 	const width = (layoutData as { width: number }).width + bezel * 2;
 	const depth = (layoutData as { height: number }).height + bezel * 2;
@@ -134,15 +134,17 @@ function caseMesh(textures: THREE.Texture[]): THREE.Mesh {
 	geometry.vertices.forEach((vertex) => { if (vertex.z > .5 && vertex.y < .7) vertex.z += .67; });
 	geometry.faces.forEach((face) => { face.materialIndex = face.normal.z ? 0 : 1; });
 	const [albedo, roughness, ao, shadow] = textures;
-	const top = new THREE.MeshPhysicalMaterial({ color: '#c5c7c8', map: albedo, roughnessMap: roughness, aoMap: ao, metalness: .4, aoMapIntensity: .4, envMapIntensity: .1 } as any);
-	const side = new THREE.MeshPhysicalMaterial({ color: '#c5c7c8', map: albedo, roughnessMap: roughness, aoMap: shadow, metalness: .4, aoMapIntensity: .6 } as any);
+	const top = new THREE.MeshPhysicalMaterial({ color, map: albedo, roughnessMap: roughness, aoMap: ao, metalness: .4, aoMapIntensity: .4, envMapIntensity: .1 } as any);
+	const side = new THREE.MeshPhysicalMaterial({ color, map: albedo, roughnessMap: roughness, aoMap: shadow, metalness: .4, aoMapIntensity: .6 } as any);
 	const mesh = new THREE.Mesh(geometry, [top, side]);
 	mesh.rotation.x = Math.PI / 2;
 	mesh.position.set(-bezel, 0, -bezel);
 	return mesh;
 }
 
-export function initKeyboard(container: HTMLElement): KeyboardHandle {
+export function initKeyboard(container: HTMLElement, themeName: KeyThemeName = 'dolch'): KeyboardHandle {
+	const theme = keyThemes[themeName];
+	const colorway = theme.swatches as Record<string, { background: string; color: string }>;
 	let disposed = false;
 	let frame = 0;
 	let previous = performance.now();
@@ -158,14 +160,14 @@ export function initKeyboard(container: HTMLElement): KeyboardHandle {
 		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 		container.appendChild(renderer.domElement);
 		const camera = new THREE.PerspectiveCamera(52, 1, 1, 1000);
-		camera.position.set(0, 10, 12);
+		camera.position.set(0, 9, 11);
 		camera.lookAt(0, 1, 0);
 		scene.add(new THREE.AmbientLight(0xffffff, .5));
 		const primary = new THREE.DirectionalLight(0xdddddd, .7); primary.position.set(5, 10, 10); scene.add(primary);
 		const secondary = new THREE.DirectionalLight(0xffffff, .2); secondary.position.set(-4, 3, -10); scene.add(secondary);
 		const board = new THREE.Group();
-		board.rotation.x = THREE.MathUtils.degToRad(6);
-		board.position.set(-(layoutData as { width: number }).width / 2, Math.sin(THREE.MathUtils.degToRad(6)) * 6.75 + 1, 0);
+		board.rotation.x = THREE.MathUtils.degToRad(12);
+		board.position.set(-(layoutData as { width: number }).width / 2, Math.sin(THREE.MathUtils.degToRad(12)) * 6.75 + 1, 0);
 		scene.add(board);
 		const load = (url: string, repeat = false) => {
 			const texture = loader.load(url);
@@ -177,8 +179,8 @@ export function initKeyboard(container: HTMLElement): KeyboardHandle {
 		const roughness = load(roughnessUrl, true);
 		const ao = load(aoUrl, true);
 		const keyShadow = load(keyShadowUrl);
-		board.add(caseMesh([albedo, roughness, ao, keyShadow]));
-		const plate = new THREE.Mesh(new THREE.PlaneGeometry((layoutData as { width: number }).width, (layoutData as { height: number }).height), new THREE.MeshLambertMaterial({ color: 0x080808 }));
+		board.add(caseMesh([albedo, roughness, ao, keyShadow], theme.case));
+		const plate = new THREE.Mesh(new THREE.PlaneGeometry((layoutData as { width: number }).width, (layoutData as { height: number }).height), new THREE.MeshLambertMaterial({ color: theme.plate }));
 		plate.rotation.x = -Math.PI / 2;
 		plate.position.set((layoutData as { width: number }).width / 2, -.5, (layoutData as { height: number }).height / 2);
 		board.add(plate);
@@ -194,7 +196,7 @@ export function initKeyboard(container: HTMLElement): KeyboardHandle {
 			const width = def.w || 1;
 			const height = def.h || 1;
 			const swatch = colorway[overrides[code] || (mods.has(code) ? 'mods' : 'base')];
-			const active = { background: '#2fa658', color: '#effff3' };
+			const active = theme.active;
 			const baseTexture = keyTexture(code, width, height, swatch.background, swatch.color);
 			const activeTexture = keyTexture(code, width, height, active.background, active.color);
 			textures.push(baseTexture, activeTexture);
@@ -217,7 +219,7 @@ export function initKeyboard(container: HTMLElement): KeyboardHandle {
 				keys.forEach((key) => {
 					const material = key.mesh.material as THREE.Material[];
 					const base = keyTexture(key.code, key.w, key.h, key.background, key.foreground);
-					const active = keyTexture(key.code, key.w, key.h, '#2fa658', '#effff3');
+					const active = keyTexture(key.code, key.w, key.h, theme.active.background, theme.active.color);
 					const oldBase = (material[3] as THREE.MeshLambertMaterial).map;
 					const oldActive = (material[1] as THREE.MeshLambertMaterial).map;
 					(material[3] as THREE.MeshLambertMaterial).map = base;
@@ -232,6 +234,9 @@ export function initKeyboard(container: HTMLElement): KeyboardHandle {
 			const width = Math.max(1, container.clientWidth);
 			const height = Math.max(1, container.clientHeight);
 			camera.aspect = width / height;
+			const fit = Math.max(1, 1.3 / camera.aspect);
+			camera.position.set(0, 1 + 8 * fit, 11 * fit);
+			camera.lookAt(0, 1, 0);
 			camera.updateProjectionMatrix();
 			renderer.setSize(width, height, false);
 		};

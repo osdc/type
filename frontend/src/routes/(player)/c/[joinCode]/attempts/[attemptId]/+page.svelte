@@ -98,7 +98,7 @@
 			}
 			const correct = buffer.reduce((count, char, position) => count + Number(char === promptRunes[position]), 0);
 			const wpm = correct / 5 / (time / 60000);
-			const rawChars = events.slice(0, eventIndex).filter((event) => event.t > time - 1000 && event.k !== '\b' && event.k !== SKIP_WORD_KEY).reduce((count, event) => count + Array.from(event.k).length, 0);
+			const rawChars = events.slice(0, eventIndex).filter((event) => event.t > time - 1000 && event.k !== '\b').reduce((count, event) => count + Array.from(event.k).length, 0);
 			const raw = rawChars * 12;
 			peakWpm = Math.max(peakWpm, wpm, raw);
 			samples.push({ time, wpm, raw });
@@ -131,7 +131,7 @@
 					correct,
 					incorrect,
 					missing,
-					state: incorrect || missing ? 'bad' : 'ok'
+					state: incorrect ? 'bad' : missing ? 'incomplete' : 'ok'
 				});
 			}
 			start = index + 1;
@@ -141,7 +141,7 @@
 
 	function makeErrors(prompt: string[], typed: string[]) {
 		const out: { position: number; expected: string; typed: string }[] = [];
-		const length = Math.max(prompt.length, typed.length);
+		const length = typed.length;
 		for (let index = 0; index < length; index++) {
 			if (prompt[index] === typed[index]) continue;
 			out.push({ position: index + 1, expected: prompt[index] ?? 'end', typed: typed[index] ?? 'missing' });
@@ -285,7 +285,7 @@
 
 	<section class="grid bottom-grid">
 		<div class="card">
-			<div class="section-head"><h2>Final mismatches</h2><span>{Math.max(0, Math.max(promptChars.length, finalText.length) - analytics.correctChars)} total</span></div>
+		<div class="section-head"><h2>Final mismatches</h2><span>{analytics.incorrectChars} total</span></div>
 			{#if errors.length}
 				<div class="errors">
 					{#each errors as error}
@@ -357,6 +357,7 @@
 	.word { border: 1px solid var(--border); border-radius: 999px; padding: 0.25rem 0.5rem; }
 	.word.ok { color: var(--correct); }
 	.word.bad { color: var(--error); border-color: color-mix(in srgb, var(--error) 55%, var(--border)); }
+	.word.incomplete { color: var(--muted); border-style: dashed; }
 	.errors { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.5rem; margin-top: 1rem; }
 	.errors div { background: var(--surface-2); padding: 0.45rem; border-radius: 4px; display: flex; gap: 0.45rem; align-items: center; }
 	.errors span { color: var(--muted); font-size: 0.75rem; }

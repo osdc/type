@@ -45,7 +45,7 @@ func TestBuildTimeLengthBounds(t *testing.T) {
 	if g := build(words, competition.LengthTime, 1, testRand()); g.WordCount != 50 {
 		t.Fatalf("tiny time buffer = %d, want floor 50", g.WordCount)
 	}
-	if g := build(words, competition.LengthTime, 600, testRand()); g.WordCount != 800 {
+	if g := build(words, competition.LengthTime, 600, testRand()); g.WordCount != 2400 {
 		t.Fatalf("huge time buffer = %d, want cap 800", g.WordCount)
 	}
 }
