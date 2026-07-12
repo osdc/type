@@ -164,7 +164,7 @@ export function initKeyboard(container: HTMLElement): KeyboardHandle {
 		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 		container.appendChild(renderer.domElement);
 		const camera = new THREE.PerspectiveCamera(52, 1, 1, 1000);
-		camera.position.set(0, 11, 13);
+		camera.position.set(0, 10, 12);
 		camera.lookAt(0, 1, 0);
 		scene.add(new THREE.AmbientLight(0xffffff, .5));
 		const primary = new THREE.DirectionalLight(0xdddddd, .7); primary.position.set(5, 10, 10); scene.add(primary);
