@@ -187,7 +187,7 @@ export function initKeyboard(container: HTMLElement, themeName: KeyThemeName = '
 		plate.position.set((layoutData as { width: number }).width / 2, -.5, (layoutData as { height: number }).height / 2);
 		board.add(plate);
 		const shadowTexture = load(boardShadowUrl);
-		const shadow = new THREE.Mesh(new THREE.PlaneGeometry(32, 31.5), new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true }));
+		const shadow = new THREE.Mesh(new THREE.PlaneGeometry(32, 31.5), new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, opacity: .35 }));
 		shadow.rotation.x = -Math.PI / 2;
 		shadow.position.set(0, .01, 3);
 		scene.add(shadow);

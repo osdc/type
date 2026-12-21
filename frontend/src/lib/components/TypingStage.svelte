@@ -216,7 +216,7 @@
 		{#each promptChars as ch, i (i)}<span data-char-index={i} class={charClass(i)}>{ch}</span>{/each}
 		<i class="typing-caret" style="transform:translate3d({cursorX}px,{cursorY}px,0);height:{cursorHeight}px"></i>
 	</div>
-	<div class="keyboard-well" style:--kb-bg={activeTheme.stage} style:--kb-glow={activeTheme.stageGlow}>
+	<div class="keyboard-well">
 		<KeySimKeyboard bind:this={keyboard} theme={keyboardTheme} class="kb" />
 	</div>
 </div>
@@ -299,11 +299,6 @@
 		pointer-events: none;
 		transition: transform 72ms linear, height 72ms linear;
 		will-change: transform, height;
-	}
-	.keyboard-well {
-		border-radius: 18px;
-		overflow: hidden;
-		background: radial-gradient(ellipse at 50% 100%, var(--kb-glow), transparent 65%), var(--kb-bg);
 	}
 	.keyboard-well :global(.kb) {
 		height: clamp(320px, calc(100vh - 330px), 600px);
