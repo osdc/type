@@ -10,7 +10,6 @@ import albedoUrl from './assets/brushed-metal_albedo-512.png';
 import roughnessUrl from './assets/brushed-metal_roughness-512.png';
 import aoUrl from './assets/brushed-metal_ao-512.png';
 import keyShadowUrl from './assets/shadow-key-noise.png';
-import boardShadowUrl from './assets/shadow-100.png';
 import legendsFontUrl from './assets/legends.ttf';
 
 interface KeyDef { x: number; y: number; w?: number; h?: number; row?: number }
@@ -186,11 +185,6 @@ export function initKeyboard(container: HTMLElement, themeName: KeyThemeName = '
 		plate.rotation.x = -Math.PI / 2;
 		plate.position.set((layoutData as { width: number }).width / 2, -.5, (layoutData as { height: number }).height / 2);
 		board.add(plate);
-		const shadowTexture = load(boardShadowUrl);
-		const shadow = new THREE.Mesh(new THREE.PlaneGeometry(32, 31.5), new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, opacity: .35 }));
-		shadow.rotation.x = -Math.PI / 2;
-		shadow.position.set(0, .01, 3);
-		scene.add(shadow);
 		for (let index = 0; index < layout.length; index += 1) {
 			const def = layout[index];
 			const code = keymap[index];
