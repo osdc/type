@@ -23,17 +23,25 @@ func NewService(q *sqlc.Queries) *Service {
 // Generate samples a fresh prompt for the given language/length and persists it,
 // returning the stored row. Used per-run (individual) and per-heat.
 func (s *Service) Generate(ctx context.Context, language, lengthType string, lengthValue int) (sqlc.Prompt, error) {
-	words, err := wordlists.Words(language)
+	g, err := Sample(language, lengthType, lengthValue)
 	if err != nil {
 		return sqlc.Prompt{}, err
 	}
-	g := build(words, lengthType, lengthValue, newRand())
 	return s.q.CreatePrompt(ctx, sqlc.CreatePromptParams{
 		ID:        id.New(id.Prompt),
 		Text:      g.Text,
 		Language:  language,
 		WordCount: int32(g.WordCount),
 	})
+}
+
+// Sample generates a prompt without persisting it, for unscored practice runs.
+func Sample(language, lengthType string, lengthValue int) (Generated, error) {
+	words, err := wordlists.Words(language)
+	if err != nil {
+		return Generated{}, err
+	}
+	return build(words, lengthType, lengthValue, newRand()), nil
 }
 
 // newRand returns a freshly seeded PRNG. math/rand/v2's top-level source is

@@ -6,6 +6,7 @@
 
 	const nav = [
 		{ href: '/', label: 'Discover' },
+		{ href: '/practice', label: 'Practice', public: true },
 		{ href: '/join', label: 'Join by code' },
 		{ href: '/me', label: 'My competitions' }
 	];
@@ -18,13 +19,11 @@
 <header class="topbar">
 	<div class="left">
 		<a class="brand" href="/">⌨ type</a>
-		{#if data.player}
-			<nav class="tabs">
-				{#each nav as item (item.href)}
-					<a href={item.href} class:active={isActive(item.href)}>{item.label}</a>
-				{/each}
-			</nav>
-		{/if}
+		<nav class="tabs">
+			{#each nav.filter((item) => data.player || item.public) as item (item.href)}
+				<a href={item.href} class:active={isActive(item.href)}>{item.label}</a>
+			{/each}
+		</nav>
 	</div>
 	<nav class="right">
 		{#if data.player}

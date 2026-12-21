@@ -103,6 +103,7 @@ func NewRouter(d Deps) http.Handler {
 		r.Get("/me", d.handleMe)
 		r.Get("/languages", d.handleListLanguages)
 		r.Get("/feed", d.handlePublicFeed)
+		r.With(httprate.LimitByIP(120, time.Minute)).Get("/practice", d.handlePractice)
 		r.Get("/users/{username}", d.handleGetProfile)
 
 		// Authenticated routes.

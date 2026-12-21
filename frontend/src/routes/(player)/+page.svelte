@@ -7,11 +7,14 @@
 
 <section class="hero">
 	<h1>Speed Typing Competitions</h1>
+	<p class="actions">
+		<a class="btn primary" href="/practice">Take a typing test</a>
+		{#if !data.player}
+			<a class="btn" href="/auth/github/login">Sign in with GitHub</a>
+		{/if}
+	</p>
 	{#if !data.player}
-		<p>
-			<a class="btn primary" href="/auth/github/login">Sign in with GitHub</a> to join or host a
-			competition.
-		</p>
+		<p class="muted">No account needed to practise. Sign in to join or host a competition.</p>
 	{/if}
 </section>
 
@@ -58,6 +61,11 @@
 	.hero h1 {
 		font-size: 2.2rem;
 		margin-bottom: 0.5rem;
+	}
+	.actions {
+		display: flex;
+		justify-content: center;
+		gap: 0.75rem;
 	}
 	.section-head {
 		display: flex;
