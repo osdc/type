@@ -19,6 +19,7 @@ const (
 	Attempt     = "a"
 	Prompt      = "t"
 	Heat        = "h"
+	PracticeRun = "r"
 )
 
 // New returns a new id with the given prefix, e.g. New(id.Competition) -> "c_…".

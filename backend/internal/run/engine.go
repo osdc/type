@@ -15,6 +15,7 @@ import (
 	"github.com/osdc/type/internal/competition"
 	"github.com/osdc/type/internal/db/sqlc"
 	"github.com/osdc/type/internal/enrollment"
+	"github.com/osdc/type/internal/id"
 	"github.com/osdc/type/internal/prompt"
 )
 
@@ -34,6 +35,7 @@ type Engine struct {
 	audit          *audit.Service
 	aggregator     Aggregator
 	heats          *HeatManager
+	q              *sqlc.Queries
 	allowedOrigins []string
 }
 
@@ -43,7 +45,7 @@ const maxWSLifetime = 15 * time.Minute
 func NewEngine(comps *competition.Service, enroll *enrollment.Service, prompts *prompt.Service, aud *audit.Service, q *sqlc.Queries, agg Aggregator, allowedOrigins []string) *Engine {
 	return &Engine{
 		comps: comps, enroll: enroll, prompts: prompts, audit: aud,
-		aggregator: agg, allowedOrigins: allowedOrigins,
+		aggregator: agg, q: q, allowedOrigins: allowedOrigins,
 		heats: NewHeatManager(comps, enroll, prompts, aud, q, agg),
 	}
 }
@@ -62,6 +64,7 @@ type session struct {
 	arrivals       []audit.Arrival
 	envelopeOK     bool
 	creditConsumed bool
+	practice       bool
 }
 
 // Player is the minimal identity the engine needs.
@@ -115,6 +118,19 @@ func (e *Engine) ServeWS(w http.ResponseWriter, r *http.Request, player Player) 
 		case MsgJoin:
 			if sess != nil || hmem != nil {
 				c.send(ErrMessage{Type: MsgErr, Code: "ALREADY_IN_RUN"}, true)
+				continue
+			}
+			if msg.PracticeType != "" {
+				s, err := e.startPractice(ctx, msg)
+				if err != nil {
+					c.send(ErrMessage{Type: MsgErr, Code: "BAD_PRACTICE"}, true)
+					continue
+				}
+				sess = s
+				c.send(RaceMessage{
+					Type: MsgRace, RaceID: s.raceID, Prompt: s.promptText,
+					StartsAt: s.startMs, DurationMs: RaceDurationMs(s.comp), Mode: "practice",
+				}, true)
 				continue
 			}
 			if code := validateJoinMessage(msg); code != "" {
@@ -255,7 +271,7 @@ func (e *Engine) ingest(ctx context.Context, s *session, msg ClientMessage) stri
 	if len(s.arrivals) >= maxBatchesPerRun || len(s.ks)+len(msg.Keys) > maxKeysPerRun {
 		return "RUN_TOO_LARGE"
 	}
-	if !s.creditConsumed {
+	if !s.practice && !s.creditConsumed {
 		if err := e.enroll.ConsumeCredit(ctx, s.enrollmentID); err != nil {
 			return "CONSUME_CREDIT_FAILED"
 		}
@@ -283,6 +299,9 @@ func (e *Engine) ingest(ctx context.Context, s *session, msg ClientMessage) stri
 // finish grades, commits, stores the audit stream, and returns the result.
 func (e *Engine) finish(_ context.Context, player Player, s *session) ResultMessage {
 	g := GradeRun(s.promptText, s.ks, s.envelopeOK, s.comp.AccuracyFloor, RaceDurationMs(s.comp))
+	if s.practice {
+		return e.finishPractice(player, s, g)
+	}
 
 	if !s.creditConsumed {
 		if err := e.enroll.ConsumeCredit(context.Background(), s.enrollmentID); err != nil {
@@ -335,8 +354,52 @@ func (e *Engine) finish(_ context.Context, player Player, s *session) ResultMess
 
 // abandon releases a reserved run on disconnect or explicit abandon.
 func (e *Engine) abandon(ctx context.Context, s *session) {
+	if s.practice {
+		return
+	}
 	if err := e.enroll.Release(ctx, s.raceID, !s.creditConsumed); err != nil {
 		log.Printf("run: release %s: %v", s.raceID, err)
+	}
+}
+
+// startPractice begins an unscored, creditless run on a preset length. The
+// session carries a synthetic competition so grading and timing stay shared.
+func (e *Engine) startPractice(ctx context.Context, msg ClientMessage) (*session, error) {
+	if !prompt.ValidPractice(msg.PracticeType, msg.PracticeValue) {
+		return nil, errBadPractice
+	}
+	p, err := e.prompts.Generate(ctx, practiceLanguage, msg.PracticeType, msg.PracticeValue)
+	if err != nil {
+		return nil, err
+	}
+	return &session{
+		raceID:     id.New(id.PracticeRun),
+		comp:       sqlc.Competition{PromptLengthType: msg.PracticeType, PromptLengthValue: int32(msg.PracticeValue)},
+		promptID:   p.ID,
+		promptText: p.Text,
+		startMs:    nowMs(),
+		envelopeOK: true,
+		practice:   true,
+	}, nil
+}
+
+// finishPractice saves a graded practice run to the player's history.
+func (e *Engine) finishPractice(player Player, s *session, g GradeOutput) ResultMessage {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if len(s.ks) > 0 {
+		if _, err := e.q.CreatePracticeRun(ctx, sqlc.CreatePracticeRunParams{
+			ID: s.raceID, PlayerID: player.ID, PromptID: s.promptID,
+			LengthType: s.comp.PromptLengthType, LengthValue: s.comp.PromptLengthValue,
+			Wpm: g.WPM, Accuracy: g.Accuracy, Verdict: g.Verdict,
+		}); err != nil {
+			log.Printf("run: practice save %s: %v", s.raceID, err)
+			return ErrResult(s.raceID, "SAVE_FAILED")
+		}
+	}
+	return ResultMessage{
+		Type: MsgResult, RaceID: s.raceID, WPM: g.WPM, Accuracy: g.Accuracy,
+		Score: g.WPM, Verdict: g.Verdict, Reasons: g.Reasons,
 	}
 }
 
@@ -358,7 +421,10 @@ var (
 	errNoComp           = errors.New("competition id or join code required")
 	errWrongMode        = errors.New("competition is not individual mode")
 	errNoIdempotencyKey = errors.New("idempotencyKey required")
+	errBadPractice      = errors.New("unsupported practice length")
 )
+
+const practiceLanguage = "english"
 
 func nowMs() int64 { return time.Now().UnixMilli() }
 

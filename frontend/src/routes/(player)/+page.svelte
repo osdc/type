@@ -1,110 +1,159 @@
 <script lang="ts">
-	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import { api } from '$lib/api';
+	import TypingStage, { type TypingOutcome } from '$lib/components/TypingStage.svelte';
 
 	let { data } = $props();
-	const feed = $derived(data.feed);
+
+	type Mode = 'words' | 'time';
+	const presets: Record<Mode, number[]> = { words: [10, 25, 50, 100], time: [15, 30, 60, 120] };
+
+	let mode = $state<Mode>('words');
+	let value = $state(25);
+	let prompt = $state('');
+	let durationMs = $state(0);
+	let run = $state(0);
+	let error = $state('');
+	let latest = 0;
+	let result = $state<{ wpm: number; acc: number; correct: number; incorrect: number; seconds: number } | null>(null);
+
+	async function load() {
+		(document.activeElement as HTMLElement | null)?.blur();
+		const id = ++latest;
+		error = '';
+		result = null;
+		try {
+			const res = await api.get<{ prompt: string; durationMs: number }>(
+				`/api/practice?type=${mode}&value=${value}`
+			);
+			if (id !== latest) return;
+			prompt = res.prompt;
+			durationMs = res.durationMs;
+			run++;
+		} catch {
+			if (id === latest) error = 'Could not load a prompt. Try again.';
+		}
+	}
+
+	function pick(m: Mode, v: number) {
+		mode = m;
+		value = v;
+		load();
+	}
+
+	function done({ typed, skipped, elapsedMs }: TypingOutcome) {
+		const chars = [...prompt];
+		const correct = typed.filter((c, i) => !skipped.has(i) && c === chars[i]).length;
+		const incorrect = typed.length - correct;
+		const minutes = elapsedMs / 60000;
+		result = {
+			wpm: minutes > 0 ? Math.round(correct / 5 / minutes) : 0,
+			acc: typed.length ? correct / typed.length : 0,
+			correct,
+			incorrect,
+			seconds: Math.round(elapsedMs / 100) / 10
+		};
+	}
+
+	function onKeydown(e: KeyboardEvent) {
+		if (e.key !== 'Tab' || document.activeElement !== document.body) return;
+		e.preventDefault();
+		load();
+	}
+
+	load();
 </script>
 
-<section class="hero">
-	<h1>Speed Typing Competitions</h1>
-	<p class="actions">
-		<a class="btn primary" href="/practice">Take a typing test</a>
-		{#if !data.player}
-			<a class="btn" href="/auth/github/login">Sign in with GitHub</a>
-		{/if}
-	</p>
-	{#if !data.player}
-		<p class="muted">No account needed to practise. Sign in to join or host a competition.</p>
-	{/if}
-</section>
+<svelte:window onkeydown={onKeydown} />
 
-<section class="discover">
-	<div class="section-head">
-		<h2>Discover</h2>
-		<a class="muted" href="/join">Have a code? Join directly →</a>
-	</div>
-
-	{#if feed.length === 0}
-		<div class="card empty">
-			<p class="muted">No public competitions right now.</p>
-			{#if data.canHost}
-				<p class="muted">
-					Hosting an event? <a href="/organizer/new">Create one</a> and set it to public.
-				</p>
-			{/if}
-		</div>
-	{:else}
-		<ul class="grid">
-			{#each feed as c (c.id)}
-				<li class="card comp">
-					<div class="comp-head">
-						<h3>{c.name}</h3>
-						<StatusBadge value={c.status} />
-					</div>
-					<p class="muted meta">
-						{c.mode} · {c.playerCount} player{c.playerCount === 1 ? '' : 's'} · by {c.organizerName}
-					</p>
-					<a class="btn primary" href="/c/{c.joinCode}">
-						{c.status === 'open' ? 'Join & play' : 'View'}
-					</a>
-				</li>
+<div class="head">
+	<h1>Practice</h1>
+	<div class="modes" role="group" aria-label="Test length">
+		{#each Object.entries(presets) as [m, values] (m)}
+			<span class="muted">{m}</span>
+			{#each values as v (v)}
+				<button class:active={mode === m && value === v} onclick={() => pick(m as Mode, v)}>{v}</button>
 			{/each}
-		</ul>
-	{/if}
-</section>
+		{/each}
+	</div>
+</div>
+
+{#if error}<p class="err">{error}</p>{/if}
+
+{#if result}
+	<div class="card result">
+		<div class="metrics">
+			<div><span class="big">{result.wpm}</span><span class="lbl">wpm</span></div>
+			<div><span class="big">{Math.round(result.acc * 100)}%</span><span class="lbl">accuracy</span></div>
+			<div><span class="big">{result.correct}/{result.incorrect}</span><span class="lbl">correct / wrong chars</span></div>
+			<div><span class="big">{result.seconds}s</span><span class="lbl">time</span></div>
+		</div>
+		<button class="primary" onclick={load}>Next test</button>
+		<span class="muted hint">or press Tab</span>
+		{#if !data.player}
+			<p class="muted">
+				Want to compete? <a href="/auth/github/login">Sign in with GitHub</a> to join a competition.
+			</p>
+		{/if}
+	</div>
+{:else if prompt}
+	{#key run}
+		<TypingStage {prompt} {durationMs} ondone={done} />
+	{/key}
+	<p class="muted hint">Start typing to begin · Tab for a new test</p>
+{/if}
 
 <style>
-	.hero {
-		text-align: center;
-		padding: 2.5rem 0 1.5rem;
-	}
-	.hero h1 {
-		font-size: 2.2rem;
-		margin-bottom: 0.5rem;
-	}
-	.actions {
+	.head {
 		display: flex;
-		justify-content: center;
-		gap: 0.75rem;
-	}
-	.section-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		margin: 1.5rem 0 1rem;
-	}
-	.grid {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-		gap: 1rem;
-	}
-	.comp {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	.comp-head {
-		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.5rem;
+		gap: 1rem;
 	}
-	.comp-head h3 {
+	.head h1 {
 		margin: 0;
-		font-size: 1.1rem;
 	}
-	.meta {
-		margin: 0;
+	.modes {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.modes span:not(:first-child) {
+		margin-left: 0.75rem;
+	}
+	.modes button {
+		padding: 0.3rem 0.6rem;
+	}
+	.modes button.active {
+		color: var(--bg);
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	.metrics {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2.5rem;
+		margin-bottom: 1rem;
+	}
+	.big {
+		display: block;
+		font-size: 2.4rem;
+		color: var(--accent);
+		font-variant-numeric: tabular-nums;
+	}
+	.lbl {
+		color: var(--muted);
 		font-size: 0.85rem;
 	}
-	.comp .btn {
-		margin-top: auto;
-		align-self: flex-start;
+	.result {
+		margin-top: 1rem;
 	}
-	.empty {
-		text-align: center;
+	.hint {
+		font-size: 0.85rem;
+		margin-left: 0.5rem;
+	}
+	.err {
+		color: var(--error);
 	}
 </style>

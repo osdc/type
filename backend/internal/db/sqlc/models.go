@@ -108,6 +108,18 @@ type Player struct {
 	HasCustomDisplayName bool      `json:"has_custom_display_name"`
 }
 
+type PracticeRun struct {
+	ID          string    `json:"id"`
+	PlayerID    string    `json:"player_id"`
+	PromptID    string    `json:"prompt_id"`
+	LengthType  string    `json:"length_type"`
+	LengthValue int32     `json:"length_value"`
+	Wpm         float64   `json:"wpm"`
+	Accuracy    float64   `json:"accuracy"`
+	Verdict     string    `json:"verdict"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 type Prompt struct {
 	ID          string    `json:"id"`
 	Text        string    `json:"text"`

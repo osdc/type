@@ -2,18 +2,15 @@ package api
 
 import (
 	"net/http"
-	"slices"
+	"time"
+
+	"github.com/go-chi/chi/v5"
 	"strconv"
 
 	"github.com/osdc/type/internal/competition"
 	"github.com/osdc/type/internal/prompt"
 	"github.com/osdc/type/internal/wordlists"
 )
-
-var practicePresets = map[string][]int{
-	competition.LengthWords: {10, 25, 50, 100},
-	competition.LengthTime:  {15, 30, 60, 120},
-}
 
 func (d Deps) handlePractice(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -23,7 +20,7 @@ func (d Deps) handlePractice(w http.ResponseWriter, r *http.Request) {
 	}
 	lengthType := q.Get("type")
 	value, _ := strconv.Atoi(q.Get("value"))
-	if !wordlists.Exists(language) || !slices.Contains(practicePresets[lengthType], value) {
+	if !wordlists.Exists(language) || !prompt.ValidPractice(lengthType, value) {
 		writeError(w, http.StatusBadRequest, "VALIDATION", "unsupported practice settings")
 		return
 	}
@@ -37,4 +34,23 @@ func (d Deps) handlePractice(w http.ResponseWriter, r *http.Request) {
 		durationMs = value * 1000
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"prompt": g.Text, "durationMs": durationMs})
+}
+
+func (d Deps) handlePracticeRun(w http.ResponseWriter, r *http.Request) {
+	run, err := d.Queries.GetPracticeRun(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "result not found")
+		return
+	}
+	out := practiceRunJSON(run.ID, run.LengthType, run.LengthValue, run.Wpm, run.Accuracy, run.CreatedAt)
+	out["verdict"] = run.Verdict
+	out["player"] = map[string]string{"displayName": run.DisplayName, "username": run.Username, "avatarUrl": run.AvatarUrl}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func practiceRunJSON(id, lengthType string, lengthValue int32, wpm, accuracy float64, at time.Time) map[string]any {
+	return map[string]any{
+		"id": id, "lengthType": lengthType, "lengthValue": lengthValue,
+		"wpm": wpm, "accuracy": accuracy, "createdAt": at.Format(time.RFC3339),
+	}
 }

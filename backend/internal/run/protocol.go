@@ -44,6 +44,8 @@ type ClientMessage struct {
 	CompetitionID  string `json:"competitionId,omitempty"`
 	JoinCode       string `json:"joinCode,omitempty"`
 	IdempotencyKey string `json:"idempotencyKey,omitempty"`
+	PracticeType   string `json:"practiceType,omitempty"`
+	PracticeValue  int    `json:"practiceValue,omitempty"`
 
 	// keys / done / abandon
 	RaceID string                `json:"raceId,omitempty"`

@@ -106,7 +106,19 @@ func (d Deps) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	bestRows, _ := d.Queries.ListPracticeBests(ctx, p.ID)
+	recentRows, _ := d.Queries.ListRecentPracticeRuns(ctx, sqlc.ListRecentPracticeRunsParams{PlayerID: p.ID, Limit: 10})
+	bests := make([]map[string]any, 0, len(bestRows))
+	for _, r := range bestRows {
+		bests = append(bests, practiceRunJSON(r.ID, r.LengthType, r.LengthValue, r.Wpm, r.Accuracy, r.CreatedAt))
+	}
+	recentPractice := make([]map[string]any, 0, len(recentRows))
+	for _, r := range recentRows {
+		recentPractice = append(recentPractice, practiceRunJSON(r.ID, r.LengthType, r.LengthValue, r.Wpm, r.Accuracy, r.CreatedAt))
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
+		"practice": map[string]any{"bests": bests, "recent": recentPractice},
 		"profile": map[string]any{
 			"username":    p.Username,
 			"displayName": p.DisplayName,

@@ -30,6 +30,7 @@ type Querier interface {
 	CountRecentSignups(ctx context.Context) (int64, error)
 	CreateCompetition(ctx context.Context, arg CreateCompetitionParams) (Competition, error)
 	CreateHeat(ctx context.Context, arg CreateHeatParams) (Heat, error)
+	CreatePracticeRun(ctx context.Context, arg CreatePracticeRunParams) (PracticeRun, error)
 	CreatePrompt(ctx context.Context, arg CreatePromptParams) (Prompt, error)
 	CreateRunAudit(ctx context.Context, arg CreateRunAuditParams) error
 	DeleteCompetition(ctx context.Context, id string) error
@@ -52,6 +53,7 @@ type Querier interface {
 	GetPlayer(ctx context.Context, id string) (Player, error)
 	GetPlayerByGitHubID(ctx context.Context, githubID int64) (Player, error)
 	GetPlayerByUsername(ctx context.Context, username string) (Player, error)
+	GetPracticeRun(ctx context.Context, id string) (GetPracticeRunRow, error)
 	GetPrompt(ctx context.Context, id string) (Prompt, error)
 	GetPublicPlayerAttemptStats(ctx context.Context, playerID string) (GetPublicPlayerAttemptStatsRow, error)
 	GetRunAudit(ctx context.Context, attemptID string) (RunsAudit, error)
@@ -73,6 +75,7 @@ type Querier interface {
 	// Competitions the player has enrolled in, with their credit ledger, newest first.
 	ListPlayerCompetitions(ctx context.Context, playerID string) ([]ListPlayerCompetitionsRow, error)
 	ListPlayers(ctx context.Context) ([]Player, error)
+	ListPracticeBests(ctx context.Context, playerID string) ([]ListPracticeBestsRow, error)
 	// The public discovery feed: published competitions players can find without a code.
 	// organizer_name reads the live players.display_name (joined via github_id) rather
 	// than the denormalized organizers.name, which is frozen at organizer-creation time
@@ -80,6 +83,7 @@ type Querier interface {
 	ListPublicCompetitions(ctx context.Context, limit int32) ([]ListPublicCompetitionsRow, error)
 	// Public competitions hosted by a player, for their profile page.
 	ListPublicCompetitionsByGitHubID(ctx context.Context, githubID int64) ([]ListPublicCompetitionsByGitHubIDRow, error)
+	ListRecentPracticeRuns(ctx context.Context, arg ListRecentPracticeRunsParams) ([]ListRecentPracticeRunsRow, error)
 	ListRecentPublicPlayerAttempts(ctx context.Context, arg ListRecentPublicPlayerAttemptsParams) ([]ListRecentPublicPlayerAttemptsRow, error)
 	// Draft/scheduled competitions whose start time has arrived.
 	ListScheduledToOpen(ctx context.Context) ([]Competition, error)

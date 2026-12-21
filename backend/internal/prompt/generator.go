@@ -7,6 +7,7 @@ package prompt
 
 import (
 	"math/rand/v2"
+	"slices"
 	"strings"
 
 	"github.com/osdc/type/internal/competition"
@@ -36,6 +37,16 @@ func wordCountFor(lengthType string, value int) int {
 	default: // words
 		return value
 	}
+}
+
+var practicePresets = map[string][]int{
+	competition.LengthWords: {10, 25, 50, 100},
+	competition.LengthTime:  {15, 30, 60, 120},
+}
+
+// ValidPractice reports whether a length is one of the practice presets.
+func ValidPractice(lengthType string, value int) bool {
+	return slices.Contains(practicePresets[lengthType], value)
 }
 
 // sample draws n words uniformly (with replacement) from words using rng.
