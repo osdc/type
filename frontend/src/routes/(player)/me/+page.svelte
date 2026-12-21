@@ -11,7 +11,7 @@
 {#if mine.length === 0}
 	<div class="card empty">
 		<p class="muted">You haven't joined any competitions yet.</p>
-		<p><a class="btn" href="/">Discover competitions</a> <a class="btn" href="/join">Join by code</a></p>
+		<p><a class="btn" href="/discover">Discover competitions</a> <a class="btn" href="/join">Join by code</a></p>
 	</div>
 {:else}
 	<ul class="grid">

@@ -126,6 +126,10 @@ export class RunClient {
 		this.send({ type: 'join', competitionId, idempotencyKey });
 	}
 
+	practice(practiceType: string, practiceValue: number) {
+		this.send({ type: 'join', practiceType, practiceValue });
+	}
+
 	/** Record one captured key ("\b" for backspace), timestamped and batched. */
 	recordKey(k: string) {
 		if (!this.started) return; // ignore input before "go"

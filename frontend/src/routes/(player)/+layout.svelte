@@ -5,8 +5,8 @@
 	let { children, data } = $props();
 
 	const nav = [
-		{ href: '/', label: 'Discover' },
-		{ href: '/practice', label: 'Practice', public: true },
+		{ href: '/', label: 'Practice', public: true },
+		{ href: '/discover', label: 'Discover', public: true },
 		{ href: '/join', label: 'Join by code' },
 		{ href: '/me', label: 'My competitions' }
 	];

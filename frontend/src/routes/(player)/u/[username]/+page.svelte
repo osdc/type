@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Avatar from '$lib/components/Avatar.svelte';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
+	import type { PracticeRun } from '$lib/types';
 
 	let { data } = $props();
 	const p = $derived(data.profile);
@@ -13,6 +14,9 @@
 		})
 	);
 
+	function length(run: PracticeRun) {
+		return run.lengthType === 'time' ? `${run.lengthValue}s` : `${run.lengthValue} words`;
+	}
 	function date(value: string) {
 		return new Date(value).toLocaleDateString(undefined, {
 			month: 'short',
@@ -63,6 +67,33 @@
 			<span class="muted">Average accuracy</span>
 		</div>
 	</div>
+
+	{#if data.practice.bests.length > 0}
+		<section class="results">
+			<h2>Practice bests</h2>
+			<div class="stats">
+				{#each data.practice.bests as best (best.id)}
+					<a class="card stat" href="/r/{best.id}">
+						<span class="num">{Math.round(best.wpm)}</span>
+						<span class="muted">wpm · {length(best)}</span>
+					</a>
+				{/each}
+			</div>
+			<h2>Recent practice</h2>
+			<div class="result-list">
+				{#each data.practice.recent as run (run.id)}
+					<a class="card result-row two" href="/r/{run.id}">
+						<div class="result-name">
+							<strong>{length(run)}</strong>
+							<span class="muted">{date(run.createdAt)}</span>
+						</div>
+						<div><strong>{Math.round(run.wpm)}</strong><span>WPM</span></div>
+						<div><strong>{Math.round(run.accuracy * 100)}%</strong><span>accuracy</span></div>
+					</a>
+				{/each}
+			</div>
+		</section>
+	{/if}
 
 	{#if data.recentAttempts.length > 0}
 		<section class="results">
@@ -170,6 +201,12 @@
 		gap: 1rem;
 		padding: 0.85rem 1rem;
 		color: var(--text);
+	}
+	.result-row.two {
+		grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(72px, auto));
+	}
+	.stat:hover {
+		text-decoration: none;
 	}
 	.result-row:hover {
 		text-decoration: none;

@@ -33,6 +33,21 @@ export interface ProfileResponse {
 	stats: ProfileStats;
 	recentAttempts: PublicAttempt[];
 	competitions: FeedCompetition[];
+	practice: { bests: PracticeRun[]; recent: PracticeRun[] };
+}
+
+export interface PracticeRun {
+	id: string;
+	lengthType: LengthType;
+	lengthValue: number;
+	wpm: number;
+	accuracy: number;
+	createdAt: string;
+}
+
+export interface SharedPracticeRun extends PracticeRun {
+	verdict: 'accepted' | 'flagged' | 'rejected';
+	player: { displayName: string; username: string; avatarUrl: string };
 }
 
 export interface ProfileStats {

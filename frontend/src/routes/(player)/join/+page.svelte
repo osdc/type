@@ -15,7 +15,7 @@
 	}
 </script>
 
-<a href="/" class="back">← Discover</a>
+<a href="/discover" class="back">← Discover</a>
 
 <section class="wrap">
 	<h1>Join a competition</h1>
