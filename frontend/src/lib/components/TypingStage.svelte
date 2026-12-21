@@ -17,7 +17,6 @@
 		durationMs = 0,
 		grading = false,
 		label = 'LIVE INPUT',
-		keyboardHeight = 390,
 		onkey,
 		ondone
 	}: {
@@ -25,7 +24,6 @@
 		durationMs?: number;
 		grading?: boolean;
 		label?: string;
-		keyboardHeight?: number;
 		onkey?: (key: string) => void;
 		ondone: (outcome: TypingOutcome) => void;
 	} = $props();
@@ -40,7 +38,8 @@
 	let cursorY = $state(0);
 	let cursorHeight = $state(0);
 	let keyboard = $state<typeof KeySimKeyboard.prototype | null>(null);
-	let keyboardTheme = $state<KeyThemeName>('dolch');
+	let keyboardTheme = $state<KeyThemeName>(savedKeyTheme());
+	let focused = $state(false);
 
 	let skipAnimating = false;
 	let skipFrame = 0;
@@ -54,6 +53,17 @@
 	const promptChars = $derived([...prompt]);
 	const isTimeMode = $derived(durationMs > 0);
 	const activeTheme = $derived(keyThemes[keyboardTheme]);
+
+	function savedKeyTheme(): KeyThemeName {
+		const v = localStorage.getItem('key-theme');
+		return v && v in keyThemes ? (v as KeyThemeName) : 'dolch';
+	}
+
+	$effect(() => localStorage.setItem('key-theme', keyboardTheme));
+	$effect(() => {
+		document.documentElement.classList.toggle('focus', focused);
+		return () => document.documentElement.classList.remove('focus');
+	});
 
 	$effect(() => {
 		void visibleLength;
@@ -91,6 +101,7 @@
 	function finish() {
 		if (finished) return;
 		finished = true;
+		focused = false;
 		clearSkipAnimation();
 		clearTimers();
 		const elapsedMs = isTimeMode ? durationMs : lastKeyAt - firstKeyAt;
@@ -140,6 +151,7 @@
 
 	function press(key: string) {
 		startClock();
+		focused = true;
 		const before = typed.length;
 		const next = applyTypingKey(promptChars, { typed, skipped }, key);
 		typed = next.typed;
@@ -186,42 +198,96 @@
 	});
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onmousemove={() => (focused = false)} />
 
-<div class="typing-stage" style:--stage-bg={activeTheme.stage} style:--stage-glow={activeTheme.stageGlow} style:--stage-text={activeTheme.text} style:--stage-muted={activeTheme.muted} style:--stage-accent={activeTheme.accent} style:--stage-correct={activeTheme.correct} style:--stage-error={activeTheme.error} style:--stage-caret={activeTheme.caret}>
+<div class="typing-stage wide">
 	<div class="stage-bar">
-		<div><span class="stage-kicker">{label}</span>{#if isTimeMode}<strong class:low={timeStarted && timeLeft <= 5}>{timeStarted ? `${timeLeft}s` : 'ready'}</strong>{/if}</div>
-		<label class="theme-picker"><span class="palette" aria-label={`${activeTheme.label} palette`}>{#each [activeTheme.swatches.base.background, activeTheme.swatches.mods.background, activeTheme.accent, activeTheme.active.background] as color}<i style:background={color}></i>{/each}</span>Theme <select bind:value={keyboardTheme}>{#each Object.entries(keyThemes) as [value, theme]}<option value={value}>{theme.label}</option>{/each}</select></label>
+		<div>
+			<span class="stage-kicker focus-hide">{label}</span>
+			{#if isTimeMode}<strong class:low={timeStarted && timeLeft <= 5}>{timeStarted ? `${timeLeft}s` : 'ready'}</strong>{/if}
+		</div>
+		<label class="theme-picker focus-hide">
+			<span class="palette" aria-label={`${activeTheme.label} palette`}>{#each [activeTheme.swatches.base.background, activeTheme.swatches.mods.background, activeTheme.accent, activeTheme.active.background] as color}<i style:background={color}></i>{/each}</span>
+			Keyboard
+			<select bind:value={keyboardTheme}>{#each Object.entries(keyThemes) as [value, theme]}<option {value}>{theme.label}</option>{/each}</select>
+		</label>
 	</div>
-	<div class="prompt" class:grading class:scroll={isTimeMode} bind:this={promptEl}>
+	<div class="prompt" class:grading bind:this={promptEl}>
 		{#each promptChars as ch, i (i)}<span data-char-index={i} class={charClass(i)}>{ch}</span>{/each}
 		<i class="typing-caret" style="transform:translate3d({cursorX}px,{cursorY}px,0);height:{cursorHeight}px"></i>
 	</div>
-	<div class="keyboard-well"><KeySimKeyboard bind:this={keyboard} theme={keyboardTheme} height={keyboardHeight} /></div>
+	<div class="keyboard-well" style:--kb-bg={activeTheme.stage} style:--kb-glow={activeTheme.stageGlow}>
+		<KeySimKeyboard bind:this={keyboard} theme={keyboardTheme} class="kb" />
+	</div>
 </div>
 
 <style>
+	.typing-stage {
+		margin-top: 1rem;
+	}
+	.stage-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		min-height: 2.5rem;
+	}
+	.stage-kicker {
+		display: block;
+		color: var(--accent);
+		font-size: 0.67rem;
+		font-weight: 700;
+		letter-spacing: 0.14em;
+	}
+	.stage-bar strong {
+		display: block;
+		margin-top: 0.25rem;
+		font-size: 1.6rem;
+		color: var(--accent);
+		font-variant-numeric: tabular-nums;
+	}
+	.stage-bar strong.low {
+		color: var(--error);
+	}
+	.theme-picker {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+	.theme-picker select {
+		padding: 0.35rem 0.5rem;
+	}
+	.palette {
+		display: inline-flex;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+	}
+	.palette i {
+		display: block;
+		width: 0.6rem;
+		height: 0.6rem;
+	}
 	.prompt {
 		position: relative;
-		font-size: 1.2rem;
-		line-height: 2rem;
-		letter-spacing: 0.5px;
-		color: var(--stage-muted);
-		margin: 0.8rem 0 0;
+		font-size: 1.75rem;
+		line-height: 2.8rem;
+		max-height: 8.4rem;
+		overflow: hidden;
+		color: var(--muted);
+		margin: 1rem 0 1.25rem;
 		user-select: none;
-	}
-	.prompt.scroll {
-		max-height: 6rem;
-		overflow-y: hidden;
 	}
 	.prompt.grading {
 		opacity: 0.6;
 	}
 	.prompt .ok {
-		color: var(--stage-correct);
+		color: var(--text);
 	}
 	.prompt .bad {
-		color: var(--stage-error);
+		color: var(--error);
 		text-decoration: underline;
 	}
 	.typing-caret {
@@ -229,24 +295,27 @@
 		left: 0;
 		top: 0;
 		width: 2px;
-		background: var(--stage-caret);
+		background: var(--accent);
 		pointer-events: none;
 		transition: transform 72ms linear, height 72ms linear;
 		will-change: transform, height;
 	}
-	.typing-stage { --stage-bg: var(--surface); --stage-glow: var(--surface-2); --stage-text: var(--text); --stage-muted: var(--muted); --stage-accent: var(--accent); --stage-correct: var(--correct); --stage-error: var(--error); --stage-caret: var(--accent); position: relative; overflow: hidden; margin-top: 1rem; padding: clamp(1rem, 3vw, 2rem); border: 1px solid color-mix(in srgb, var(--stage-accent) 28%, transparent); border-radius: 18px; background: radial-gradient(ellipse at 50% 100%, var(--stage-glow), transparent 60%), var(--stage-bg); box-shadow: inset 0 1px rgba(255,255,255,.08), 0 24px 60px rgba(0,0,0,.3); }
-	.stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: var(--stage-text); }
-	.stage-kicker { display: block; color: var(--stage-accent); font-size: .67rem; font-weight: 700; letter-spacing: .14em; }
-	.stage-bar strong { display: block; margin-top: .25rem; font-size: 1.45rem; font-variant-numeric: tabular-nums; }
-	.stage-bar strong.low { color: var(--stage-error); }
-	.theme-picker { display: flex; align-items: center; gap: .5rem; color: var(--stage-muted); font-size: .75rem; }
-	.theme-picker select { padding: .35rem .5rem; color: var(--stage-text); background: color-mix(in srgb, var(--stage-bg) 72%, white); border-color: color-mix(in srgb, var(--stage-accent) 35%, transparent); }
-	.palette { display: inline-flex; overflow: hidden; border: 1px solid color-mix(in srgb, var(--stage-text) 28%, transparent); border-radius: 999px; }
-	.palette i { display: block; width: .6rem; height: .6rem; }
-	.keyboard-well { margin: 1rem -1rem -1.4rem; min-height: 260px; }
+	.keyboard-well {
+		border-radius: 18px;
+		overflow: hidden;
+		background: radial-gradient(ellipse at 50% 100%, var(--kb-glow), transparent 65%), var(--kb-bg);
+	}
+	.keyboard-well :global(.kb) {
+		height: clamp(320px, calc(100vh - 330px), 600px);
+	}
 	@media (max-width: 600px) {
-		.typing-stage { margin-inline: -0.5rem; padding: 1rem; border-radius: 12px; }
-		.keyboard-well { margin-inline: -1rem; }
-		.prompt { font-size: 1rem; line-height: 1.75rem; }
+		.prompt {
+			font-size: 1.2rem;
+			line-height: 2rem;
+			max-height: 6rem;
+		}
+		.keyboard-well :global(.kb) {
+			height: 240px;
+		}
 	}
 </style>

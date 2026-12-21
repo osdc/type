@@ -150,7 +150,7 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="head">
+<div class="head wide focus-hide">
 	<h1>Practice</h1>
 	<div class="modes" role="group" aria-label="Test length">
 		{#each Object.entries(presets) as [m, values] (m)}
@@ -197,7 +197,7 @@
 	{#key run}
 		<TypingStage {prompt} {durationMs} onkey={recordKey} ondone={done} />
 	{/key}
-	<p class="muted hint">Start typing to begin · Tab for a new test</p>
+	<p class="muted hint focus-hide">Start typing to begin · Tab for a new test</p>
 {/if}
 
 <style>
@@ -224,7 +224,7 @@
 		padding: 0.3rem 0.6rem;
 	}
 	.modes button.active {
-		color: var(--bg);
+		color: var(--on-accent);
 		background: var(--accent);
 		border-color: var(--accent);
 	}

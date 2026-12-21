@@ -235,7 +235,7 @@
 	{:else if phase === 'racing' || phase === 'grading'}
 		<div class="live">
 			<div class="prompt-col">
-				<TypingStage {prompt} {durationMs} grading={phase === 'grading'} label="LIVE RACE" keyboardHeight={350} onkey={recordKey} ondone={submitRun} />
+				<TypingStage {prompt} {durationMs} grading={phase === 'grading'} label="LIVE RACE" onkey={recordKey} ondone={submitRun} />
 			</div>
 			<div class="board">
 				<h3>Live</h3>

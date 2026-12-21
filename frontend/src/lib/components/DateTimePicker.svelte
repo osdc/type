@@ -249,7 +249,7 @@
 	}
 	.day.selected {
 		background: var(--accent);
-		color: #111;
+		color: var(--on-accent);
 		border-color: var(--accent);
 		font-weight: 600;
 	}

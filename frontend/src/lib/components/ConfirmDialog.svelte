@@ -54,6 +54,6 @@
 	button.danger {
 		background: var(--error);
 		border-color: var(--error);
-		color: #111;
+		color: var(--on-accent);
 	}
 </style>

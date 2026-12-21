@@ -642,7 +642,7 @@
 
 	.filter-tabs button.active {
 		background: var(--accent);
-		color: #111;
+		color: var(--on-accent);
 		font-weight: 600;
 	}
 

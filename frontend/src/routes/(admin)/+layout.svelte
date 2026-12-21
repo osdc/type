@@ -128,7 +128,7 @@
 		font-size: 0.75rem;
 		text-transform: uppercase;
 		letter-spacing: 1px;
-		color: #111;
+		color: var(--on-accent);
 		background: var(--error);
 		padding: 0.15rem 0.5rem;
 		border-radius: 999px;

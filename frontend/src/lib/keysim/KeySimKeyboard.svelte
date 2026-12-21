@@ -3,7 +3,7 @@
 	import { initKeyboard, type KeyboardHandle } from './keyboard';
 	import type { KeyThemeName } from './themes';
 
-	let { height = 280, theme = 'dolch', class: className = '' }: {
+	let { height, theme = 'dolch', class: className = '' }: {
 		height?: number;
 		theme?: KeyThemeName;
 		class?: string;
@@ -48,4 +48,4 @@
 	}
 </script>
 
-<div bind:this={container} class={className} style="height:{height}px;width:100%;"></div>
+<div bind:this={container} class={className} style:height={height ? `${height}px` : undefined} style:width="100%"></div>

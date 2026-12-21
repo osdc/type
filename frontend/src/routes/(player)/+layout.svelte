@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import UserMenu from '$lib/components/UserMenu.svelte';
 
 	let { children, data } = $props();
@@ -26,6 +27,7 @@
 		</nav>
 	</div>
 	<nav class="right">
+		<ThemePicker />
 		{#if data.player}
 			{#if data.canHost}
 				<a class="btn" href="/organizer">Host →</a>
