@@ -119,6 +119,7 @@
 		}
 		cachedPositions = next;
 		currentScrollTop = scrollTop;
+		lineHeight = parseFloat(getComputedStyle(promptEl).lineHeight);
 		syncCursor();
 	}
 
