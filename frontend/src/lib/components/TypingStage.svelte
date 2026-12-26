@@ -37,13 +37,29 @@
 	let cursorX = $state(0);
 	let cursorY = $state(0);
 	let cursorHeight = $state(0);
+	let smoothCaret = $state(savedSmoothCaret());
 	let keyboard = $state<typeof KeySimKeyboard.prototype | null>(null);
 	let keyboardTheme = $state<KeyThemeName>(savedKeyTheme());
 	let focused = $state(false);
 
+	interface CharPos {
+		x: number;
+		right: number;
+		y: number;
+		height: number;
+	}
+
+	interface PromptWord {
+		start: number;
+		chars: string[];
+	}
+
 	let skipAnimating = false;
 	let skipFrame = 0;
 	let cursorFrame = 0;
+	let measureFrame = 0;
+	let cachedPositions: CharPos[] = [];
+	let currentScrollTop = 0;
 	let raceTimer: ReturnType<typeof setTimeout> | null = null;
 	let tickTimer: ReturnType<typeof setInterval> | null = null;
 	let firstKeyAt = 0;
@@ -51,6 +67,20 @@
 	let finished = false;
 
 	const promptChars = $derived([...prompt]);
+	const promptWords = $derived.by<PromptWord[]>(() => {
+		const words: PromptWord[] = [];
+		let start = 0;
+		for (let i = 0; i < promptChars.length; i++) {
+			if (promptChars[i] === ' ') {
+				words.push({ start, chars: promptChars.slice(start, i + 1) });
+				start = i + 1;
+			}
+		}
+		if (start < promptChars.length) {
+			words.push({ start, chars: promptChars.slice(start) });
+		}
+		return words;
+	});
 	const isTimeMode = $derived(durationMs > 0);
 	const activeTheme = $derived(keyThemes[keyboardTheme]);
 
@@ -59,30 +89,90 @@
 		return v && v in keyThemes ? (v as KeyThemeName) : 'dolch';
 	}
 
+	function savedSmoothCaret(): boolean {
+		return localStorage.getItem('smooth-caret') !== 'false';
+	}
+
 	$effect(() => localStorage.setItem('key-theme', keyboardTheme));
+	$effect(() => localStorage.setItem('smooth-caret', String(smoothCaret)));
 	$effect(() => {
 		document.documentElement.classList.toggle('focus', focused);
 		return () => document.documentElement.classList.remove('focus');
 	});
 
+	function measurePositions() {
+		if (!promptEl) return;
+		const root = promptEl.getBoundingClientRect();
+		const scrollTop = promptEl.scrollTop;
+		const spans = promptEl.querySelectorAll<HTMLElement>('[data-char-index]');
+		const next: CharPos[] = new Array(spans.length);
+		for (let i = 0; i < spans.length; i++) {
+			const box = spans[i].getBoundingClientRect();
+			next[i] = {
+				x: box.left - root.left,
+				right: box.right - root.left,
+				y: box.top - root.top + scrollTop,
+				height: box.height
+			};
+		}
+		cachedPositions = next;
+		currentScrollTop = scrollTop;
+		syncCursor();
+	}
+
+	function scheduleMeasure() {
+		if (measureFrame) cancelAnimationFrame(measureFrame);
+		measureFrame = requestAnimationFrame(() => {
+			measureFrame = 0;
+			measurePositions();
+		});
+	}
+
+	$effect(() => {
+		void promptChars.length;
+		if (!promptEl) return;
+		scheduleMeasure();
+
+		const ro = new ResizeObserver(scheduleMeasure);
+		ro.observe(promptEl);
+
+		const onFonts = () => scheduleMeasure();
+		document.fonts?.ready.then(onFonts);
+		document.fonts?.addEventListener?.('loadingdone', onFonts);
+
+		return () => {
+			ro.disconnect();
+			document.fonts?.removeEventListener?.('loadingdone', onFonts);
+		};
+	});
+
 	$effect(() => {
 		void visibleLength;
-		void promptChars.length;
-		promptEl?.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
 		if (cursorFrame) cancelAnimationFrame(cursorFrame);
 		cursorFrame = requestAnimationFrame(syncCursor);
 	});
 
 	function syncCursor() {
-		if (!promptEl) return;
-		const root = promptEl.getBoundingClientRect();
-		const active = promptEl.querySelector<HTMLElement>(`[data-char-index="${visibleLength}"]`);
-		const previous = promptEl.querySelector<HTMLElement>(`[data-char-index="${visibleLength - 1}"]`);
-		const box = active?.getBoundingClientRect() ?? previous?.getBoundingClientRect();
+		if (!promptEl || cachedPositions.length === 0) return;
+		const active = cachedPositions[visibleLength];
+		const previous = visibleLength > 0 ? cachedPositions[visibleLength - 1] : undefined;
+		const box = active ?? previous;
 		if (!box) return;
-		cursorX = (active ? box.left : box.right) - root.left;
-		cursorY = box.top - root.top;
+
+		cursorX = active ? active.x : box.right;
+		cursorY = box.y;
 		cursorHeight = box.height;
+
+		const viewHeight = promptEl.clientHeight;
+		if (viewHeight > 0 && box.height > 0) {
+			if (box.y - currentScrollTop >= viewHeight - box.height * 0.5) {
+				currentScrollTop = Math.max(0, box.y - box.height);
+				promptEl.scrollTop = currentScrollTop;
+			} else if (box.y < currentScrollTop) {
+				currentScrollTop = Math.max(0, box.y - box.height);
+				promptEl.scrollTop = currentScrollTop;
+			}
+		}
 	}
 
 	function clearTimers() {
@@ -193,6 +283,7 @@
 
 	onDestroy(() => {
 		if (cursorFrame) cancelAnimationFrame(cursorFrame);
+		if (measureFrame) cancelAnimationFrame(measureFrame);
 		clearSkipAnimation();
 		clearTimers();
 	});
@@ -206,15 +297,21 @@
 			<span class="stage-kicker focus-hide">{label}</span>
 			{#if isTimeMode}<strong class:low={timeStarted && timeLeft <= 5}>{timeStarted ? `${timeLeft}s` : 'ready'}</strong>{/if}
 		</div>
-		<label class="theme-picker focus-hide">
-			<span class="palette" aria-label={`${activeTheme.label} palette`}>{#each [activeTheme.swatches.base.background, activeTheme.swatches.mods.background, activeTheme.accent, activeTheme.active.background] as color}<i style:background={color}></i>{/each}</span>
-			Keyboard
-			<select bind:value={keyboardTheme}>{#each Object.entries(keyThemes) as [value, theme]}<option {value}>{theme.label}</option>{/each}</select>
-		</label>
+		<div class="stage-controls focus-hide">
+			<label class="smooth-toggle">
+				<input type="checkbox" bind:checked={smoothCaret} />
+				Smooth caret
+			</label>
+			<label class="theme-picker">
+				<span class="palette" aria-label={`${activeTheme.label} palette`}>{#each [activeTheme.swatches.base.background, activeTheme.swatches.mods.background, activeTheme.accent, activeTheme.active.background] as color}<i style:background={color}></i>{/each}</span>
+				Keyboard
+				<select bind:value={keyboardTheme}>{#each Object.entries(keyThemes) as [value, theme]}<option {value}>{theme.label}</option>{/each}</select>
+			</label>
+		</div>
 	</div>
 	<div class="prompt" class:grading bind:this={promptEl}>
-		{#each promptChars as ch, i (i)}<span data-char-index={i} class={charClass(i)}>{ch}</span>{/each}
-		<i class="typing-caret" style="transform:translate3d({cursorX}px,{cursorY}px,0);height:{cursorHeight}px"></i>
+		{#each promptWords as word (word.start)}<span class="word" data-word-state={visibleLength <= word.start ? 'pending' : visibleLength >= word.start + word.chars.length ? 'done' : 'active'}>{#each word.chars as ch, j (word.start + j)}{@const i = word.start + j}<span data-char-index={i} class={charClass(i)}>{ch}</span>{/each}</span>{/each}
+		<i class="typing-caret" class:smooth={smoothCaret} style="transform:translate3d({cursorX}px,{cursorY}px,0);height:{cursorHeight}px"></i>
 	</div>
 	<div class="keyboard-well">
 		<KeySimKeyboard bind:this={keyboard} theme={keyboardTheme} class="kb" />
@@ -248,6 +345,19 @@
 	}
 	.stage-bar strong.low {
 		color: var(--error);
+	}
+	.stage-controls {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+	}
+	.smooth-toggle {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		color: var(--muted);
+		font-size: 0.75rem;
+		cursor: pointer;
 	}
 	.theme-picker {
 		display: flex;
@@ -283,6 +393,10 @@
 	.prompt.grading {
 		opacity: 0.6;
 	}
+	.prompt .word {
+		display: inline-block;
+		white-space: pre;
+	}
 	.prompt .ok {
 		color: var(--text);
 	}
@@ -297,8 +411,10 @@
 		width: 2px;
 		background: var(--accent);
 		pointer-events: none;
-		transition: transform 72ms linear, height 72ms linear;
 		will-change: transform, height;
+	}
+	.typing-caret.smooth {
+		transition: transform 72ms linear, height 72ms linear;
 	}
 	.keyboard-well :global(.kb) {
 		height: clamp(320px, calc(100vh - 330px), 600px);
