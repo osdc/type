@@ -1,0 +1,106 @@
+[
+	{
+		"name": "exact typing",
+		"prompt": "hello",
+		"keystrokes": ["h", "e", "l", "l", "o"],
+		"expectedBuffer": "hello",
+		"expectedCorrect": 5,
+		"expectedIncorrect": 0
+	},
+	{
+		"name": "incorrect character",
+		"prompt": "hello",
+		"keystrokes": ["h", "a", "l", "l", "o"],
+		"expectedBuffer": "hallo",
+		"expectedCorrect": 4,
+		"expectedIncorrect": 1
+	},
+	{
+		"name": "overtyping past prompt length",
+		"prompt": "hi",
+		"keystrokes": ["h", "i", "!"],
+		"expectedBuffer": "hi!",
+		"expectedCorrect": 2,
+		"expectedIncorrect": 1
+	},
+	{
+		"name": "backspace removes wrong char and leading empty backspace is ignored",
+		"prompt": "hello",
+		"keystrokes": ["\b", "h", "e", "x", "\b", "l", "l", "o"],
+		"expectedBuffer": "hello",
+		"expectedCorrect": 5,
+		"expectedIncorrect": 0
+	},
+	{
+		"name": "word skip mid-word followed by next word",
+		"prompt": "hello world",
+		"keystrokes": ["h", "\ue000", "w"],
+		"expectedBuffer": "h\ufffd\ufffd\ufffd\ufffd w",
+		"expectedCorrect": 3,
+		"expectedIncorrect": 4
+	},
+	{
+		"name": "word skip after completed word advances over space",
+		"prompt": "hi there",
+		"keystrokes": ["h", "i", "\ue000", "t"],
+		"expectedBuffer": "hi t",
+		"expectedCorrect": 4,
+		"expectedIncorrect": 0
+	},
+	{
+		"name": "word skip on final word without trailing space",
+		"prompt": "hi there",
+		"keystrokes": ["h", "i", " ", "t", "\ue000"],
+		"expectedBuffer": "hi t\ufffd\ufffd\ufffd\ufffd",
+		"expectedCorrect": 4,
+		"expectedIncorrect": 4
+	},
+	{
+		"name": "word skip ignored at start of prompt",
+		"prompt": "hello world",
+		"keystrokes": ["\ue000", "x"],
+		"expectedBuffer": "x",
+		"expectedCorrect": 0,
+		"expectedIncorrect": 1
+	},
+	{
+		"name": "word skip ignored after space delimiter",
+		"prompt": "hi there",
+		"keystrokes": ["h", "i", " ", "\ue000", "x"],
+		"expectedBuffer": "hi x",
+		"expectedCorrect": 3,
+		"expectedIncorrect": 1
+	},
+	{
+		"name": "word skip ignored at end of prompt",
+		"prompt": "hi",
+		"keystrokes": ["h", "i", "\ue000"],
+		"expectedBuffer": "hi",
+		"expectedCorrect": 2,
+		"expectedIncorrect": 0
+	},
+	{
+		"name": "backspace into skipped word clears skipped chars",
+		"prompt": "hello world",
+		"keystrokes": ["h", "\ue000", "\b", "\b", "o", " ", "w"],
+		"expectedBuffer": "h\ufffd\ufffd\ufffdo w",
+		"expectedCorrect": 4,
+		"expectedIncorrect": 3
+	},
+	{
+		"name": "wrong case is incorrect",
+		"prompt": "hello",
+		"keystrokes": ["H", "e", "l", "l", "o"],
+		"expectedBuffer": "Hello",
+		"expectedCorrect": 4,
+		"expectedIncorrect": 1
+	},
+	{
+		"name": "word skip over an accented letter",
+		"prompt": "café au",
+		"keystrokes": ["c", "\ue000", "a"],
+		"expectedBuffer": "c\ufffd\ufffd\ufffd a",
+		"expectedCorrect": 3,
+		"expectedIncorrect": 3
+	}
+]
