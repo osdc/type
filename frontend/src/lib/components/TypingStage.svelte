@@ -61,6 +61,7 @@
 	let measureFrame = 0;
 	let cachedPositions: CharPos[] = [];
 	let currentScrollTop = 0;
+	let lineHeight = 0;
 	let raceTimer: ReturnType<typeof setTimeout> | null = null;
 	let tickTimer: ReturnType<typeof setInterval> | null = null;
 	let firstKeyAt = 0;
