@@ -166,15 +166,12 @@
 		cursorY = box.y;
 		cursorHeight = box.height;
 
-		const viewHeight = promptEl.clientHeight;
-		if (viewHeight > 0 && box.height > 0) {
-			if (box.y - currentScrollTop >= viewHeight - box.height * 0.5) {
-				currentScrollTop = Math.max(0, box.y - box.height);
-				promptEl.scrollTop = currentScrollTop;
-			} else if (box.y < currentScrollTop) {
-				currentScrollTop = Math.max(0, box.y - box.height);
-				promptEl.scrollTop = currentScrollTop;
-			}
+		// keep one full line above the caret
+		const line = Math.round(box.y / lineHeight);
+		const top = Math.max(0, line - 1) * lineHeight;
+		if (top !== currentScrollTop) {
+			currentScrollTop = top;
+			promptEl.scrollTop = top;
 		}
 	}
 
