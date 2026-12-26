@@ -11,6 +11,7 @@
 	import { KeySimKeyboard } from '$lib/keysim';
 	import { keyThemes, type KeyThemeName } from '$lib/keysim/themes';
 	import { applyTypingKey, isWordSkip, SKIP_WORD_KEY } from '$lib/typing';
+	import PromptWord from './PromptWord.svelte';
 
 	let {
 		prompt,
@@ -49,7 +50,7 @@
 		height: number;
 	}
 
-	interface PromptWord {
+	interface PromptWordType {
 		start: number;
 		chars: string[];
 	}
@@ -67,8 +68,8 @@
 	let finished = false;
 
 	const promptChars = $derived([...prompt]);
-	const promptWords = $derived.by<PromptWord[]>(() => {
-		const words: PromptWord[] = [];
+	const promptWords = $derived.by<PromptWordType[]>(() => {
+		const words: PromptWordType[] = [];
 		let start = 0;
 		for (let i = 0; i < promptChars.length; i++) {
 			if (promptChars[i] === ' ') {
@@ -275,10 +276,16 @@
 		}
 	}
 
-	function charClass(i: number): string {
-		if (i >= visibleLength) return i === visibleLength ? 'cur' : '';
-		if (skipped.has(i)) return 'bad';
-		return typed[i] === promptChars[i] ? 'ok' : 'bad';
+	const EMPTY_STATUSES: string[] = [];
+
+	function wordStatusesFor(word: PromptWordType, lv: number): string[] {
+		if (lv <= 0) return EMPTY_STATUSES;
+		const out: string[] = new Array(lv);
+		for (let j = 0; j < lv; j++) {
+			const idx = word.start + j;
+			out[j] = skipped.has(idx) ? 'bad' : typed[idx] === word.chars[j] ? 'ok' : 'bad';
+		}
+		return out;
 	}
 
 	onDestroy(() => {
@@ -310,7 +317,17 @@
 		</div>
 	</div>
 	<div class="prompt" class:grading bind:this={promptEl}>
-		{#each promptWords as word (word.start)}<span class="word" data-word-state={visibleLength <= word.start ? 'pending' : visibleLength >= word.start + word.chars.length ? 'done' : 'active'}>{#each word.chars as ch, j (word.start + j)}{@const i = word.start + j}<span data-char-index={i} class={charClass(i)}>{ch}</span>{/each}</span>{/each}
+		{#each promptWords as word (word.start)}
+			{@const lv = Math.max(0, Math.min(word.chars.length, visibleLength - word.start))}
+			{@const isCur = visibleLength >= word.start && visibleLength < word.start + word.chars.length}
+			<PromptWord
+				start={word.start}
+				chars={word.chars}
+				localVisible={lv}
+				isCurrentWord={isCur}
+				statuses={wordStatusesFor(word, lv)}
+			/>
+		{/each}
 		<i class="typing-caret" class:smooth={smoothCaret} style="transform:translate3d({cursorX}px,{cursorY}px,0);height:{cursorHeight}px"></i>
 	</div>
 	<div class="keyboard-well">
