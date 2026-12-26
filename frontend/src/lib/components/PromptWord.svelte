@@ -1,31 +1,11 @@
 <script lang="ts">
-	let {
-		start,
-		chars,
-		localVisible,
-		isCurrentWord,
-		statuses
-	}: {
-		start: number;
-		chars: string[];
-		localVisible: number;
-		isCurrentWord: boolean;
-		statuses: string;
-	} = $props();
-
-	const wordState = $derived(
-		localVisible <= 0 && !isCurrentWord
-			? 'pending'
-			: localVisible >= chars.length && !isCurrentWord
-				? 'done'
-				: 'active'
-	);
+	let { start, chars, statuses }: { start: number; chars: string[]; statuses: string } = $props();
 </script>
 
-<span class="word" data-word-state={wordState}
+<span class="word"
 	>{#each chars as ch, j (start + j)}<span
 			data-char-index={start + j}
-			class={j < localVisible ? (statuses[j] === 'o' ? 'ok' : 'bad') : isCurrentWord && j === localVisible ? 'cur' : ''}
+			class={statuses[j] === 'o' ? 'ok' : statuses[j] === 'x' ? 'bad' : ''}
 			>{ch}</span
 		>{/each}</span
 >
