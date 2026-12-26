@@ -316,14 +316,7 @@
 	<div class="prompt" class:grading bind:this={promptEl}>
 		{#each promptWords as word (word.start)}
 			{@const lv = Math.max(0, Math.min(word.chars.length, visibleLength - word.start))}
-			{@const isCur = visibleLength >= word.start && visibleLength < word.start + word.chars.length}
-			<PromptWord
-				start={word.start}
-				chars={word.chars}
-				localVisible={lv}
-				isCurrentWord={isCur}
-				statuses={wordStatusesFor(word, lv)}
-			/>
+			<PromptWord start={word.start} chars={word.chars} statuses={wordStatusesFor(word, lv)} />
 		{/each}
 		<i class="typing-caret" class:smooth={smoothCaret} style="transform:translate3d({cursorX}px,{cursorY}px,0);height:{cursorHeight}px"></i>
 	</div>
