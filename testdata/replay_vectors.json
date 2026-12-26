@@ -86,5 +86,21 @@
 		"expectedBuffer": "h\ufffd\ufffd\ufffdo w",
 		"expectedCorrect": 4,
 		"expectedIncorrect": 3
+	},
+	{
+		"name": "wrong case is incorrect",
+		"prompt": "hello",
+		"keystrokes": ["H", "e", "l", "l", "o"],
+		"expectedBuffer": "Hello",
+		"expectedCorrect": 4,
+		"expectedIncorrect": 1
+	},
+	{
+		"name": "word skip over an accented letter",
+		"prompt": "café au",
+		"keystrokes": ["c", "\ue000", "a"],
+		"expectedBuffer": "c\ufffd\ufffd\ufffd a",
+		"expectedCorrect": 3,
+		"expectedIncorrect": 3
 	}
 ]
