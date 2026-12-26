@@ -10,7 +10,7 @@
 		chars: string[];
 		localVisible: number;
 		isCurrentWord: boolean;
-		statuses: string[];
+		statuses: string;
 	} = $props();
 
 	const wordState = $derived(
@@ -25,7 +25,7 @@
 <span class="word" data-word-state={wordState}
 	>{#each chars as ch, j (start + j)}<span
 			data-char-index={start + j}
-			class={j < localVisible ? statuses[j] : isCurrentWord && j === localVisible ? 'cur' : ''}
+			class={j < localVisible ? (statuses[j] === 'o' ? 'ok' : 'bad') : isCurrentWord && j === localVisible ? 'cur' : ''}
 			>{ch}</span
 		>{/each}</span
 >

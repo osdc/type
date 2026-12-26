@@ -276,14 +276,12 @@
 		}
 	}
 
-	const EMPTY_STATUSES: string[] = [];
-
-	function wordStatusesFor(word: PromptWordType, lv: number): string[] {
-		if (lv <= 0) return EMPTY_STATUSES;
-		const out: string[] = new Array(lv);
+	function wordStatusesFor(word: PromptWordType, lv: number): string {
+		if (lv <= 0) return '';
+		let out = '';
 		for (let j = 0; j < lv; j++) {
 			const idx = word.start + j;
-			out[j] = skipped.has(idx) ? 'bad' : typed[idx] === word.chars[j] ? 'ok' : 'bad';
+			out += skipped.has(idx) ? 'x' : typed[idx] === word.chars[j] ? 'o' : 'x';
 		}
 		return out;
 	}
@@ -409,17 +407,6 @@
 	}
 	.prompt.grading {
 		opacity: 0.6;
-	}
-	.prompt .word {
-		display: inline-block;
-		white-space: pre;
-	}
-	.prompt .ok {
-		color: var(--text);
-	}
-	.prompt .bad {
-		color: var(--error);
-		text-decoration: underline;
 	}
 	.typing-caret {
 		position: absolute;
