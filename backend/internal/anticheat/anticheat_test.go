@@ -1,7 +1,10 @@
 package anticheat
 
 import (
+	"encoding/json"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -430,5 +433,46 @@ func TestFingerprintSimilarity(t *testing.T) {
 	c := Profile(humanLike("the quick brown fox", 300))
 	if sim := FingerprintSimilarity(a, c); sim >= 0.8 {
 		t.Fatalf("different cadence similarity = %v, want < 0.8", sim)
+	}
+}
+
+func TestReplayGoldenVectors(t *testing.T) {
+	type replayVector struct {
+		Name              string   `json:"name"`
+		Prompt            string   `json:"prompt"`
+		Keystrokes        []string `json:"keystrokes"`
+		ExpectedBuffer    string   `json:"expectedBuffer"`
+		ExpectedCorrect   int      `json:"expectedCorrect"`
+		ExpectedIncorrect int      `json:"expectedIncorrect"`
+	}
+
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "replay_vectors.json"))
+	if err != nil {
+		t.Fatalf("read golden vectors: %v", err)
+	}
+
+	var vectors []replayVector
+	if err := json.Unmarshal(raw, &vectors); err != nil {
+		t.Fatalf("unmarshal golden vectors: %v", err)
+	}
+
+	for _, v := range vectors {
+		t.Run(v.Name, func(t *testing.T) {
+			ks := make([]Keystroke, len(v.Keystrokes))
+			for i, k := range v.Keystrokes {
+				ks[i] = Keystroke{K: k, T: int64(i + 1)}
+			}
+
+			gotBuf := string(reconstructPrompt(v.Prompt, ks))
+			if gotBuf != v.ExpectedBuffer {
+				t.Fatalf("reconstructPrompt = %q, want %q", gotBuf, v.ExpectedBuffer)
+			}
+
+			g := Grade(v.Prompt, ks)
+			if g.Correct != v.ExpectedCorrect || g.Incorrect != v.ExpectedIncorrect {
+				t.Fatalf("Grade = {Correct:%d Incorrect:%d}, want {Correct:%d Incorrect:%d}",
+					g.Correct, g.Incorrect, v.ExpectedCorrect, v.ExpectedIncorrect)
+			}
+		})
 	}
 }
