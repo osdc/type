@@ -24,6 +24,6 @@
 		"vitest": "^5.1.2"
 	},
 	"dependencies": {
-		"three": "0.119.1"
+		"three": "0.137.0"
 	}
 }
